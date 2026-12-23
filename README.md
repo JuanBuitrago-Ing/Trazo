@@ -8,6 +8,9 @@ Cuadernos para escribir a mano y dibujar en tablet, celular o computador. Sin cu
 - **Gestos:** dos dedos acercan y mueven la hoja, un toque con dos dedos deshace y con tres rehace. Cuando usas un lápiz, el dedo deja de dibujar y solo mueve la hoja.
 - **Figuras:** dibuja una línea, óvalo, rectángulo o triángulo y deja la punta quieta: se endereza sola.
 - **Letra a texto:** con el botón de la barra encendido, tu letra cambia a texto cuando haces una pausa. También puedes convertir lo que encierres con el lazo. Ver abajo.
+- **PDF:** abre un documento como cuaderno, o agrégalo a uno que ya tengas, y escribe encima.
+- **Capas:** hasta ocho por página, con opacidad. La goma y el lazo solo tocan la capa elegida.
+- **Hoja infinita:** para mapas mentales y dibujos sin borde.
 - **Cuadernos:** portadas y colores para elegir, diez plantillas de papel, cuatro colores de hoja y stickers.
 - **Tus archivos son tuyos:** exporta una página en PNG, un cuaderno en PDF o una copia completa para pasarla a otro dispositivo.
 
@@ -39,6 +42,7 @@ npm run build    # versión final en dist/
 | `src/lib/engine.ts` | Lienzo: lápiz, dedo, zoom, selección e historia |
 | `src/lib/ink.ts` | Cómo se ve cada pincel |
 | `src/lib/geometry.ts` | Goma, lazo y reconocimiento de figuras |
+| `src/lib/layers.ts`, `pdf.ts` | Capas y lectura de PDF |
 | `src/lib/db.ts`, `library.ts` | Guardado y copias |
 | `src/ui/` | Pantallas |
 

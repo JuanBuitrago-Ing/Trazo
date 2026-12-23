@@ -2,6 +2,7 @@ import { useState } from 'preact/hooks'
 import type { Notebook, PageSize } from '../types'
 import { PAGE_SIZES } from '../types'
 import { Cover, COVER_COLORS, PATTERNS } from './covers'
+import { ENDLESS } from '../lib/view'
 import { PaperPicker } from './PaperPicker'
 import { Sheet } from './shared'
 
@@ -44,13 +45,13 @@ export function NotebookForm({ initial, editing, onClose, onSave }: { initial: D
                 <span class="field-name">Forma de la hoja</span>
                 <div class="sizes" role="radiogroup" aria-label="Forma de la hoja">
                   {(Object.keys(PAGE_SIZES) as PageSize[]).map((k) => (
-                    <button type="button" role="radio" aria-checked={d.size === k} key={k} onClick={() => up({ size: k })}>
-                      <i style={{ width: `${PAGE_SIZES[k].w / 60}px`, height: `${PAGE_SIZES[k].h / 60}px` }} />{PAGE_SIZES[k].name}
+                    <button type="button" role="radio" aria-checked={d.size === k} key={k} onClick={() => up({ size: k, ...(k === 'infinita' && !ENDLESS.includes(d.template) ? { template: 'puntos' } : {}) })}>
+                      <i class={k === 'infinita' ? 'endless' : ''} style={{ width: `${PAGE_SIZES[k].w / 60}px`, height: `${PAGE_SIZES[k].h / 60}px` }} />{PAGE_SIZES[k].name}
                     </button>
                   ))}
                 </div>
               </div>
-              <PaperPicker template={d.template} paper={d.paper} w={size.w} h={size.h} onChange={(template, paper) => up({ template, paper })} />
+              <PaperPicker only={d.size === 'infinita' ? ENDLESS : undefined} template={d.template} paper={d.paper} w={size.w} h={size.h} onChange={(template, paper) => up({ template, paper })} />
             </>
           )}
         </div>

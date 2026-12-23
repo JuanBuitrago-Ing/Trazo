@@ -60,15 +60,21 @@ export async function getPages(n: Notebook) {
   return (await Promise.all(n.pages.map(getPage))).filter((p): p is Page => !!p)
 }
 
+/** Archivos propios que usa una página: imágenes y fondo de PDF. */
+export function assetsOf(p: Page): string[] {
+  const own = p.els.flatMap((e) => (e.t === 'imagen' && !e.src.startsWith('st:') ? [e.src] : []))
+  return p.bg ? [p.bg, ...own] : own
+}
+
 /** Borra el cuaderno, sus páginas y las imágenes que nadie más usa. */
 export async function destroyNotebook(n: Notebook) {
   const used = new Set<string>()
-  for (const p of await getPages(n)) for (const e of p.els) if (e.t === 'imagen' && !e.src.startsWith('st:')) used.add(e.src)
+  for (const p of await getPages(n)) for (const id of assetsOf(p)) used.add(id)
   await del('notebooks', n.id)
   await Promise.all(n.pages.map(deletePage))
   if (!used.size) return
   for (const other of await listNotebooks()) {
-    for (const p of await getPages(other)) for (const e of p.els) if (e.t === 'imagen') used.delete(e.src)
+    for (const p of await getPages(other)) for (const id of assetsOf(p)) used.delete(id)
   }
   await Promise.all([...used].map((id) => del('assets', id)))
 }

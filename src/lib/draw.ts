@@ -1,8 +1,10 @@
-import type { El, Page, ShapeEl, TextEl, TextFont } from '../types'
+import type { El, Layer, Page, ShapeEl, TextEl, TextFont } from '../types'
 import { bounds, type Rect } from './geometry'
 import { getImage } from './images'
 import { drawStroke } from './ink'
-import { drawPaper, PAPERS } from './paper'
+import { inLayer, layersOf } from './layers'
+import { drawEndless, drawPaper, PAPERS } from './paper'
+import { pageArea, safeScale } from './view'
 
 /** En papel oscuro la tinta casi negra se dibuja clara, y al revés. */
 export function inkOn(color: string, dark: boolean) {
@@ -101,7 +103,9 @@ function drawShape(ctx: CanvasRenderingContext2D, el: ShapeEl, color: string) {
   ctx.stroke()
 }
 
-export function drawEl(ctx: CanvasRenderingContext2D, el: El, dark: boolean) {
+type Images = (src: string) => HTMLImageElement | undefined
+
+export function drawEl(ctx: CanvasRenderingContext2D, el: El, dark: boolean, images: Images = getImage) {
   if (el.t === 'trazo') {
     drawStroke(ctx, el, el.tool === 'resaltador' ? el.c : inkOn(el.c, dark), dark)
     return
@@ -110,7 +114,7 @@ export function drawEl(ctx: CanvasRenderingContext2D, el: El, dark: boolean) {
   if (el.t === 'texto') drawText(ctx, el, inkOn(el.c, dark))
   else if (el.t === 'forma') drawShape(ctx, el, inkOn(el.c, dark))
   else {
-    const img = getImage(el.src)
+    const img = images(el.src)
     ctx.translate(el.cx, el.cy)
     ctx.rotate(el.r)
     if (img) ctx.drawImage(img, -el.w / 2, -el.h / 2, el.w, el.h)
@@ -122,30 +126,78 @@ export function drawEl(ctx: CanvasRenderingContext2D, el: El, dark: boolean) {
   ctx.restore()
 }
 
-export function drawPage(ctx: CanvasRenderingContext2D, page: Page, els: El[], view?: Rect, skip?: Set<string>) {
-  drawPaper(ctx, page)
-  const dark = PAPERS[page.paper].dark
-  ctx.save()
-  ctx.beginPath()
-  ctx.rect(0, 0, page.w, page.h)
-  ctx.clip()
-  for (const el of els) {
-    if (skip?.has(el.id)) continue
-    if (view) {
-      const b = bounds(el)
-      if (b.x1 < view.x0 || b.x0 > view.x1 || b.y1 < view.y0 || b.y0 > view.y1) continue
-    }
-    drawEl(ctx, el, dark)
-  }
-  ctx.restore()
+export interface DrawOptions {
+  view: Rect
+  /** Píxeles por unidad: decide qué tan densa es la trama de una hoja infinita. */
+  scale: number
+  layers?: Layer[]
+  paper?: boolean
+  skip?: Set<string>
+  images?: Images
 }
 
-export function pageToCanvas(page: Page, scale: number) {
+let sheet: HTMLCanvasElement | null = null
+
+export function drawPage(ctx: CanvasRenderingContext2D, page: Page, els: El[], o: DrawOptions) {
+  const images = o.images ?? getImage
+  const { view } = o
+  if (o.paper !== false) {
+    if (page.inf) drawEndless(ctx, page, view, o.scale)
+    else drawPaper(ctx, page)
+    if (page.bg) {
+      const img = images(page.bg)
+      if (img) ctx.drawImage(img, 0, 0, page.w, page.h)
+    }
+  }
+  const dark = PAPERS[page.paper].dark
+  const clip = (c: CanvasRenderingContext2D) => {
+    if (page.inf) return
+    c.beginPath()
+    c.rect(0, 0, page.w, page.h)
+    c.clip()
+  }
+  const paint = (c: CanvasRenderingContext2D, list: El[]) => {
+    c.save()
+    clip(c)
+    for (const el of list) {
+      if (o.skip?.has(el.id)) continue
+      const b = bounds(el)
+      if (b.x1 < view.x0 || b.x0 > view.x1 || b.y1 < view.y0 || b.y0 > view.y1) continue
+      drawEl(c, el, dark, images)
+    }
+    c.restore()
+  }
+  for (const layer of o.layers ?? layersOf(page)) {
+    if (!layer.visible) continue
+    const list = inLayer(els, layer.id)
+    if (!list.length) continue
+    if (layer.opacity >= 1) {
+      paint(ctx, list)
+      continue
+    }
+    // La capa se dibuja aparte para que lo que se cruza no se vea doble.
+    sheet ??= document.createElement('canvas')
+    sheet.width = ctx.canvas.width
+    sheet.height = ctx.canvas.height
+    const sctx = sheet.getContext('2d')!
+    sctx.setTransform(ctx.getTransform())
+    paint(sctx, list)
+    ctx.save()
+    ctx.setTransform(1, 0, 0, 1, 0, 0)
+    ctx.globalAlpha = layer.opacity
+    ctx.drawImage(sheet, 0, 0)
+    ctx.restore()
+  }
+}
+
+export function pageToCanvas(page: Page, wanted: number, held?: Map<string, HTMLImageElement>) {
+  const area = pageArea(page)
+  const scale = safeScale(area, wanted)
   const c = document.createElement('canvas')
-  c.width = Math.round(page.w * scale)
-  c.height = Math.round(page.h * scale)
+  c.width = Math.max(1, Math.round((area.x1 - area.x0) * scale))
+  c.height = Math.max(1, Math.round((area.y1 - area.y0) * scale))
   const ctx = c.getContext('2d')!
-  ctx.scale(scale, scale)
-  drawPage(ctx, page, page.els)
+  ctx.setTransform(scale, 0, 0, scale, -area.x0 * scale, -area.y0 * scale)
+  drawPage(ctx, page, page.els, { view: area, scale, images: held && ((s) => held.get(s)) })
   return c
 }

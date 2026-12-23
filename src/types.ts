@@ -3,8 +3,18 @@ export type Tool = InkTool | 'goma' | 'lazo' | 'formas' | 'texto'
 export type ShapeKind = 'linea' | 'flecha' | 'rect' | 'elipse' | 'triangulo'
 export type TextFont = 'normal' | 'cursiva' | 'mono'
 
+/** `l` es la capa; si falta, es la primera. */
+export interface InLayer { l?: string }
+
+export interface Layer {
+  id: string
+  name: string
+  visible: boolean
+  opacity: number
+}
+
 /** Trazo a mano. `p` es una lista plana: x, y, presión, x, y, presión… */
-export interface Stroke {
+export interface Stroke extends InLayer {
   t: 'trazo'
   id: string
   tool: InkTool
@@ -14,7 +24,7 @@ export interface Stroke {
 }
 
 /** Caja definida por su centro, para que mover, girar y escalar sea directo. */
-export interface Box {
+export interface Box extends InLayer {
   cx: number
   cy: number
   w: number
@@ -54,7 +64,7 @@ export type Template =
   | 'blanco' | 'rayado' | 'cuadros' | 'puntos' | 'cornell'
   | 'isometrico' | 'pentagrama' | 'tareas' | 'semana' | 'vinetas'
 export type PaperColor = 'blanco' | 'crema' | 'azul' | 'noche'
-export type PageSize = 'vertical' | 'horizontal' | 'panoramica' | 'cuadrada'
+export type PageSize = 'vertical' | 'horizontal' | 'panoramica' | 'cuadrada' | 'infinita'
 
 export interface Page {
   id: string
@@ -62,6 +72,12 @@ export interface Page {
   h: number
   template: Template
   paper: PaperColor
+  /** Página de un PDF que va de fondo, como id de archivo. */
+  bg?: string
+  /** Hoja sin bordes: `w` y `h` solo sirven cuando está vacía. */
+  inf?: boolean
+  /** De abajo hacia arriba. Si falta, hay una sola capa. */
+  layers?: Layer[]
   els: El[]
 }
 
@@ -86,6 +102,7 @@ export const PAGE_SIZES: Record<PageSize, { w: number; h: number; name: string }
   horizontal: { w: 1414, h: 1000, name: 'Horizontal' },
   panoramica: { w: 1600, h: 1000, name: 'Pantalla' },
   cuadrada: { w: 1200, h: 1200, name: 'Cuadrada' },
+  infinita: { w: 1414, h: 1000, name: 'Infinita' },
 }
 
 export const INK_TOOLS: InkTool[] = ['pluma', 'boligrafo', 'lapiz', 'pincel', 'acuarela', 'resaltador']

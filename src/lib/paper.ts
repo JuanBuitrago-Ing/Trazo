@@ -1,4 +1,5 @@
 import type { Page, PaperColor, Template } from '../types'
+import type { Rect } from './geometry'
 
 export const PAPERS: Record<PaperColor, { name: string; bg: string; line: string; soft: string; margin: string; dark: boolean }> = {
   blanco: { name: 'Blanco', bg: '#ffffff', line: '#b9cdee', soft: '#dde7f7', margin: '#f0a3a0', dark: false },
@@ -150,4 +151,61 @@ export function drawPaper(ctx: CanvasRenderingContext2D, page: Pick<Page, 'w' | 
       break
   }
   ctx.restore()
+}
+
+/** Papel sin bordes: la trama se repite en lo que se ve y se abre al alejarse. */
+export function drawEndless(ctx: CanvasRenderingContext2D, page: Pick<Page, 'template' | 'paper'>, view: Rect, scale: number) {
+  const c = PAPERS[page.paper]
+  const { x0, y0, x1, y1 } = view
+  ctx.fillStyle = c.bg
+  ctx.fillRect(x0, y0, x1 - x0, y1 - y0)
+  if (page.template === 'blanco') return
+  let step = { rayado: 42, puntos: 34, isometrico: 40 }[page.template as string] ?? 30
+  while (step * scale < 13) step *= 2
+  const px = 1 / scale
+  const first = (v: number, s = step) => Math.floor(v / s) * s
+  if (page.template === 'puntos') {
+    const r = Math.max(2, 1.1 * px)
+    ctx.fillStyle = c.line
+    ctx.beginPath()
+    for (let y = first(y0); y <= y1 + r; y += step) {
+      for (let x = first(x0); x <= x1 + r; x += step) {
+        ctx.moveTo(x + r, y)
+        ctx.arc(x, y, r, 0, 7)
+      }
+    }
+    ctx.fill()
+    return
+  }
+  ctx.lineWidth = Math.max(1.2, px * 0.9)
+  ctx.strokeStyle = page.template === 'rayado' ? c.line : c.soft
+  ctx.beginPath()
+  if (page.template === 'isometrico') {
+    const dx = step * Math.cos(Math.PI / 6)
+    const k = Math.tan(Math.PI / 6)
+    for (let x = first(x0, dx); x <= x1; x += dx) {
+      ctx.moveTo(x, y0)
+      ctx.lineTo(x, y1)
+    }
+    for (const m of [k, -k]) {
+      const lo = Math.min(y0 - m * x0, y0 - m * x1)
+      const hi = Math.max(y1 - m * x0, y1 - m * x1)
+      for (let b = first(lo); b <= hi; b += step) {
+        ctx.moveTo(x0, m * x0 + b)
+        ctx.lineTo(x1, m * x1 + b)
+      }
+    }
+  } else {
+    for (let y = first(y0); y <= y1; y += step) {
+      ctx.moveTo(x0, y)
+      ctx.lineTo(x1, y)
+    }
+    if (page.template !== 'rayado') {
+      for (let x = first(x0); x <= x1; x += step) {
+        ctx.moveTo(x, y0)
+        ctx.lineTo(x, y1)
+      }
+    }
+  }
+  ctx.stroke()
 }

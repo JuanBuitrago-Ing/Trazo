@@ -1,8 +1,9 @@
-import type { El, InkTool, Page, ShapeEl, ShapeKind, Stroke, TextEl, Tool } from '../types'
+import type { El, InkTool, Layer, Page, ShapeEl, ShapeKind, Stroke, TextEl, Tool } from '../types'
 import { isInk, uid } from '../types'
 import { drawEl, drawPage } from './draw'
 import { erase, hitTest, inLasso, recognize, round, transform, unionBounds, type Move, type Pt, type Rect } from './geometry'
-import { onImage } from './images'
+import { imagesOf, onImage } from './images'
+import { layerId, layersOf } from './layers'
 import { PAPERS } from './paper'
 
 export interface ToolState {
@@ -16,11 +17,16 @@ export interface ToolState {
   finger: 'auto' | 'si' | 'no'
 }
 
-export interface History { undo: El[][]; redo: El[][] }
+interface Snap { els: El[]; layers: Layer[] }
+/** `view` recuerda dónde se estaba en una hoja infinita. */
+export interface History { undo: Snap[]; redo: Snap[]; view?: View }
 export const newHistory = (): History => ({ undo: [], redo: [] })
 
 export interface EngineEvents {
-  change(els: El[]): void
+  change(els: El[], layers: Layer[]): void
+  layers(layers: Layer[], active: string): void
+  /** Se intentó escribir en una capa oculta. */
+  hiddenLayer(): void
   history(canUndo: boolean, canRedo: boolean): void
   selection(rect: Rect | null, count: number): void
   text(at: { x: number; y: number } | { el: TextEl }): void
@@ -50,8 +56,13 @@ const PAD = 14
 export class Engine {
   readonly base = document.createElement('canvas')
   readonly live = document.createElement('canvas')
+  /** Capas que van encima de la activa, para dibujar debajo de ellas en vivo. */
+  readonly top = document.createElement('canvas')
   private bctx = this.base.getContext('2d')!
   private lctx = this.live.getContext('2d')!
+  private tctx = this.top.getContext('2d')!
+  private layers: Layer[] = []
+  private active = ''
   private page!: Page
   private els: El[] = []
   private hist: History = newHistory()
@@ -86,7 +97,7 @@ export class Engine {
   inset = 96
 
   constructor(private host: HTMLElement, public state: ToolState, private on: EngineEvents) {
-    host.append(this.base, this.live)
+    host.append(this.base, this.live, this.top)
     this.ro = new ResizeObserver(() => this.resize())
     this.ro.observe(host)
     const add = (t: EventTarget, n: string, f: (e: any) => void, o?: AddEventListenerOptions) => {
@@ -107,7 +118,9 @@ export class Engine {
     add(window, 'keyup', (e: KeyboardEvent) => {
       if (e.code === 'Space') this.space = false
     })
-    this.stop.push(onImage(() => this.redraw()))
+    this.stop.push(onImage((src) => {
+      if (this.page && imagesOf(this.page).includes(src)) this.redraw()
+    }))
   }
 
   destroy() {
@@ -118,18 +131,26 @@ export class Engine {
     this.stop.forEach((f) => f())
     this.base.remove()
     this.live.remove()
+    this.top.remove()
   }
 
   load(page: Page, hist: History) {
     this.abort()
+    if (this.page?.inf) this.hist.view = this.view
     this.page = page
     this.els = page.els
+    this.layers = layersOf(page)
+    this.active = this.layers[this.layers.length - 1].id
+    this.on.layers(this.layers, this.active)
     this.hist = hist
     this.selected.clear()
     this.hidden.clear()
     this.emitSelection()
     this.emitHistory()
-    this.fit()
+    if (page.inf && hist.view) {
+      this.view = { ...hist.view }
+      this.redraw()
+    } else this.fit()
   }
 
   /** Cambia el papel sin perder la vista ni la selección. */
@@ -154,7 +175,7 @@ export class Engine {
     this.vh = r.height
     this.inset = this.vw <= 860 && r.height > 445 ? 136 : 92
     this.dpr = Math.min(window.devicePixelRatio || 1, 2.5)
-    for (const c of [this.base, this.live]) {
+    for (const c of [this.base, this.live, this.top]) {
       c.width = Math.round(this.vw * this.dpr)
       c.height = Math.round(this.vh * this.dpr)
     }
@@ -168,6 +189,17 @@ export class Engine {
   fit(whole = false) {
     if (!this.vw || !this.page) return
     const m = this.vw < 600 ? 10 : 24
+    if (this.page.inf) {
+      const b = unionBounds(this.els)
+      const h = this.vh - this.inset
+      const s = b ? Math.max(0.04, Math.min(1.2, (this.vw - m * 4) / (b.x1 - b.x0), (h - m * 4) / (b.y1 - b.y0))) : 1
+      this.view = b
+        ? { s, x: this.vw / 2 - ((b.x0 + b.x1) / 2) * s, y: h / 2 - ((b.y0 + b.y1) / 2) * s }
+        : { s, x: 0, y: 0 }
+      this.redraw()
+      this.on.view()
+      return
+    }
     const sw = (this.vw - m * 2) / this.page.w
     const sh = (this.vh - m - this.inset) / this.page.h
     const s = whole || sh > sw * 0.82 ? Math.min(sw, sh) : Math.min(sw, 1.5)
@@ -190,11 +222,13 @@ export class Engine {
   }
 
   private limit(s: number) {
+    if (this.page.inf) return Math.max(0.04, Math.min(8, s))
     const min = Math.min((this.vw - 20) / this.page.w, (this.vh - this.inset - 20) / this.page.h) * 0.7
     return Math.max(min, Math.min(8, s))
   }
 
   private clampView() {
+    if (this.page.inf) return
     const { w, h } = this.page
     const v = this.view
     const pw = w * v.s
@@ -212,7 +246,7 @@ export class Engine {
     else {
       const k = this.view.s / this.drawn.s
       const t = `translate(${this.view.x - this.drawn.x * k}px,${this.view.y - this.drawn.y * k}px) scale(${k})`
-      this.base.style.transform = t
+      this.base.style.transform = this.top.style.transform = t
       clearTimeout(this.settle)
       this.settle = window.setTimeout(() => this.redraw(), 90)
     }
@@ -251,27 +285,72 @@ export class Engine {
     ctx.setTransform(k, 0, 0, k, this.dpr * this.view.x, this.dpr * this.view.y)
   }
 
+  private split = false
+
+  /**
+   * Capas con contenido por encima de la activa. Si alguna usa tintas que se
+   * mezclan con lo de abajo, se deja todo junto para que el color no cambie.
+   */
+  private above(): Layer[] {
+    const list = this.layers.slice(this.layers.findIndex((l) => l.id === this.active) + 1)
+    const ids = new Set(list.filter((l) => l.visible).map((l) => l.id))
+    let any = false
+    for (const e of this.els) {
+      if (!ids.has(layerId(e))) continue
+      if (e.t === 'trazo' && (e.tool === 'resaltador' || e.tool === 'acuarela')) return []
+      any = true
+    }
+    return any ? list : []
+  }
+
+  private covered() {
+    const list = this.layers.slice(this.layers.findIndex((l) => l.id === this.active) + 1)
+    return list.some((l) => l.visible && this.els.some((e) => layerId(e) === l.id))
+  }
+
+  private current = () => this.layers.find((l) => l.id === this.active)!
+
   private paintBase() {
     const t = performance.now()
     const ctx = this.bctx
     ctx.setTransform(1, 0, 0, 1, 0, 0)
     ctx.clearRect(0, 0, this.base.width, this.base.height)
     this.toView(ctx)
-    ctx.save()
-    ctx.shadowColor = 'rgba(12,22,52,.28)'
-    ctx.shadowBlur = 26 * this.dpr
-    ctx.shadowOffsetY = 8 * this.dpr
-    ctx.fillStyle = PAPERS[this.page.paper].bg
-    ctx.fillRect(0, 0, this.page.w, this.page.h)
-    ctx.restore()
+    if (!this.page.inf) {
+      ctx.save()
+      ctx.shadowColor = 'rgba(12,22,52,.28)'
+      ctx.shadowBlur = 26 * this.dpr
+      ctx.shadowOffsetY = 8 * this.dpr
+      ctx.fillStyle = PAPERS[this.page.paper].bg
+      ctx.fillRect(0, 0, this.page.w, this.page.h)
+      ctx.restore()
+    }
     const [x0, y0] = this.toPage(0, 0)
     const [x1, y1] = this.toPage(this.vw, this.vh)
     const skip = this.move ? new Set([...this.hidden, ...this.selected]) : this.hidden
-    drawPage(ctx, this.page, this.els, { x0, y0, x1, y1 }, skip)
-    this.base.style.transform = ''
+    const view = { x0, y0, x1, y1 }
+    const scale = this.view.s * this.dpr
+    const above = this.above()
+    this.split = above.length > 0
+    drawPage(ctx, this.page, this.els, { view, scale, skip, layers: this.layers.slice(0, this.layers.length - above.length) })
+    this.top.style.display = this.split ? '' : 'none'
+    if (this.split) {
+      this.tctx.setTransform(1, 0, 0, 1, 0, 0)
+      this.tctx.clearRect(0, 0, this.top.width, this.top.height)
+      this.toView(this.tctx)
+      drawPage(this.tctx, this.page, this.els, { view, scale, skip, layers: above, paper: false })
+    }
+    this.base.style.transform = this.top.style.transform = ''
     this.drawn = { ...this.view }
     this.cost = performance.now() - t
     this.lastFull = performance.now()
+  }
+
+  private clip(ctx: CanvasRenderingContext2D) {
+    if (this.page.inf) return
+    ctx.beginPath()
+    ctx.rect(0, 0, this.page.w, this.page.h)
+    ctx.clip()
   }
 
   private paintLive() {
@@ -283,11 +362,10 @@ export class Engine {
     // Resaltador y acuarela se mezclan con lo que hay debajo también mientras se dibujan.
     const blend = d?.k === 'ink' && (d.stroke.tool === 'resaltador' || d.stroke.tool === 'acuarela')
     this.live.style.mixBlendMode = blend ? (dark ? 'screen' : 'multiply') : ''
+    this.live.style.opacity = d && (d.k === 'ink' || d.k === 'shape') ? String(this.current().opacity) : ''
     this.toView(ctx)
     ctx.save()
-    ctx.beginPath()
-    ctx.rect(0, 0, this.page.w, this.page.h)
-    ctx.clip()
+    this.clip(ctx)
     if (d?.k === 'ink') drawEl(ctx, d.snapped ?? d.stroke, dark)
     if (d?.k === 'shape' && d.el) drawEl(ctx, d.el, dark)
     if (this.move) for (const el of this.els) if (this.selected.has(el.id)) drawEl(ctx, transform(el, this.move), dark)
@@ -397,7 +475,7 @@ export class Engine {
       dx = x - (b.x0 + b.x1) / 2
       dy = y - (b.y0 + b.y1) / 2
     }
-    const copies = els.map((e) => ({ ...transform(e, { ox: 0, oy: 0, s: 1, r: 0, dx, dy }), id: uid() }))
+    const copies = els.map((e) => ({ ...transform(e, { ox: 0, oy: 0, s: 1, r: 0, dx, dy }), id: uid(), l: this.active }))
     this.commit([...this.els, ...copies])
     this.select(copies.map((e) => e.id))
   }
@@ -414,24 +492,28 @@ export class Engine {
 
   center(): Pt {
     const [x, y] = this.toPage(this.vw / 2, (this.vh - this.inset) / 2)
+    if (this.page.inf) return [x, y]
     return [Math.max(80, Math.min(this.page.w - 80, x)), Math.max(80, Math.min(this.page.h - 80, y))]
   }
 
   // ---------- historia ----------
 
-  private commit(els: El[], from = this.els) {
-    if (els === from) return
-    this.hist.undo.push(from)
+  private commit(els: El[], from = this.els, layers = this.layers) {
+    if (els === from && layers === this.layers) return
+    this.hist.undo.push({ els: from, layers: this.layers })
     if (this.hist.undo.length > HISTORY_MAX) this.hist.undo.shift()
     this.hist.redo = []
     this.els = els
+    this.layers = layers
     this.redraw()
     this.changed()
   }
 
   private changed() {
-    this.page = { ...this.page, els: this.els }
-    this.on.change(this.els)
+    this.page = { ...this.page, els: this.els, layers: this.layers }
+    if (!this.layers.some((l) => l.id === this.active)) this.active = this.layers[this.layers.length - 1].id
+    this.on.change(this.els, this.layers)
+    this.on.layers(this.layers, this.active)
     this.emitHistory()
   }
 
@@ -439,14 +521,13 @@ export class Engine {
     this.on.history(this.hist.undo.length > 0, this.hist.redo.length > 0)
   }
 
-  private travel(from: El[][], to: El[][]) {
-    const els = from.pop()
-    if (!els || this.drag) {
-      if (els) from.push(els)
-      return
-    }
-    to.push(this.els)
-    this.els = els
+  private travel(from: Snap[], to: Snap[]) {
+    if (this.drag) return
+    const snap = from.pop()
+    if (!snap) return
+    to.push({ els: this.els, layers: this.layers })
+    this.els = snap.els
+    this.layers = snap.layers
     this.selected.clear()
     this.emitSelection()
     this.redraw()
@@ -460,6 +541,35 @@ export class Engine {
     if (this.els.length) this.commit([])
     this.clearSelection()
   }
+
+  // ---------- capas ----------
+
+  setActive(id: string) {
+    if (id === this.active) return
+    this.active = id
+    this.clearSelection()
+    this.on.layers(this.layers, id)
+    this.redraw()
+  }
+
+  /** Cambia las capas y, si hace falta, el contenido, en un solo paso de deshacer. */
+  setLayers(layers: Layer[], els = this.els, active = this.active) {
+    this.clearSelection()
+    this.active = active
+    this.commit(els, this.els, layers)
+  }
+
+  /** Para la barra de opacidad: solo el primer cambio del gesto entra en la historia. */
+  tweakLayers(layers: Layer[], first: boolean) {
+    if (first) return this.setLayers(layers)
+    this.layers = layers
+    this.redraw()
+    this.changed()
+  }
+
+  content = () => this.els
+
+  private mine = () => this.els.filter((e) => layerId(e) === this.active)
 
   // ---------- texto ----------
 
@@ -475,7 +585,7 @@ export class Engine {
     if (!el.text.trim()) {
       if (has) this.commit(this.els.filter((e) => e.id !== el.id))
       else this.redraw()
-    } else this.commit(has ? this.els.map((e) => (e.id === el.id ? el : e)) : [...this.els, el])
+    } else this.commit(has ? this.els.map((e) => (e.id === el.id ? el : e)) : [...this.els, { ...el, l: this.active }])
   }
 
   /** Hay un trazo o arrastre en curso. */
@@ -489,13 +599,13 @@ export class Engine {
   /** Cambia la letra a mano por texto en un solo paso de deshacer. */
   replace(ids: Set<string>, el: El) {
     const at = this.els.reduce((last, e, i) => (ids.has(e.id) ? i : last), -1)
-    this.commit(this.els.flatMap((e, i) => (i === at ? [el] : ids.has(e.id) || e.id === el.id ? [] : [e])))
+    this.commit(this.els.flatMap((e, i) => (i === at ? [{ ...el, l: e.l }] : ids.has(e.id) || e.id === el.id ? [] : [e])))
     for (const id of ids) this.selected.delete(id)
     this.emitSelection()
   }
 
   add(el: El) {
-    this.commit([...this.els, el])
+    this.commit([...this.els, { ...el, l: this.active }])
   }
 
   // ---------- entrada ----------
@@ -583,9 +693,13 @@ export class Engine {
       this.clearSelection()
       if (tool !== 'lazo') return
     }
+    if (!this.current().visible) {
+      this.on.hiddenLayer()
+      return
+    }
     if (isInk(tool)) {
       const pr = e.pointerType === 'pen' ? this.pressure(e) : 0.45
-      const stroke: Stroke = { t: 'trazo', id: uid(), tool, c: this.state.color, w: this.state.size, p: [round(px), round(py), round(pr)] }
+      const stroke: Stroke = { t: 'trazo', id: uid(), l: this.active, tool, c: this.state.color, w: this.state.size, p: [round(px), round(py), round(pr)] }
       this.start({ k: 'ink', stroke, snapped: null, vx: x, vy: y, vt: e.timeStamp, pr, ax: x, ay: y }, e)
     } else if (tool === 'goma') {
       this.start({ k: 'erase', x: px, y: py, before: this.els }, e)
@@ -666,7 +780,7 @@ export class Engine {
         }
         if (Math.hypot(w, h) * this.view.s > 6) {
           drag.el = {
-            t: 'forma', id: drag.el?.id ?? uid(), kind: shape, c: color, sw: size, fill,
+            t: 'forma', id: drag.el?.id ?? uid(), l: this.active, kind: shape, c: color, sw: size, fill,
             cx: drag.x + w / 2, cy: drag.y + h / 2, w, h, r: 0,
           }
         }
@@ -732,7 +846,7 @@ export class Engine {
       }
       d.snapped = { ...d.stroke, p }
     } else if (d.stroke.tool !== 'resaltador' && d.stroke.tool !== 'acuarela') {
-      d.snapped = { ...f, t: 'forma', id: d.stroke.id, c: d.stroke.c, sw: d.stroke.w, fill: false }
+      d.snapped = { ...f, t: 'forma', id: d.stroke.id, l: d.stroke.l, c: d.stroke.c, sw: d.stroke.w, fill: false }
     }
     this.dirtyLive = true
     this.schedule()
@@ -740,9 +854,10 @@ export class Engine {
 
   private eraseTo(x: number, y: number) {
     const d = this.drag as Extract<Drag, { k: 'erase' }>
-    const next = erase(this.els, d.x, d.y, x, y, this.eraserRadius(), this.state.eraserWhole)
-    if (next !== this.els) {
-      this.els = next
+    const mine = this.mine()
+    const next = erase(mine, d.x, d.y, x, y, this.eraserRadius(), this.state.eraserWhole)
+    if (next !== mine) {
+      this.els = mine.length === this.els.length ? next : [...this.els.filter((e) => layerId(e) !== this.active), ...next]
       this.dirtyBase = true
     }
     d.x = x
@@ -788,7 +903,7 @@ export class Engine {
     switch (d.k) {
       case 'pan': {
         const dx = x - d.x0
-        const fits = this.page.w * this.view.s <= this.vw + 2
+        const fits = !this.page.inf && this.page.w * this.view.s <= this.vw + 2
         if (fits && Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(y - d.y0) * 1.8 && e.timeStamp - d.t0 < 600) this.on.swipe(dx < 0 ? 1 : -1)
         break
       }
@@ -811,9 +926,9 @@ export class Engine {
         const [px, py] = d.pts[0]
         const span = Math.max(...d.pts.map((p) => Math.hypot(p[0] - px, p[1] - py))) * this.view.s
         if (len < 3 || span < 12) {
-          const hit = [...this.els].reverse().find((el) => hitTest(el, px, py, 12 / this.view.s))
+          const hit = this.mine().reverse().find((el) => hitTest(el, px, py, 12 / this.view.s))
           this.select(hit ? [hit.id] : [])
-        } else this.select(this.els.filter((el) => inLasso(el, d.pts)).map((el) => el.id))
+        } else this.select(this.mine().filter((el) => inLasso(el, d.pts)).map((el) => el.id))
         break
       }
       case 'move':
@@ -833,25 +948,23 @@ export class Engine {
       case 'text': {
         if (d.moved) break
         const [px, py] = this.toPage(x, y)
-        const hit = [...this.els].reverse().find((el) => el.t === 'texto' && hitTest(el, px, py, 8))
+        const hit = this.mine().reverse().find((el) => el.t === 'texto' && hitTest(el, px, py, 8))
         if (hit) this.on.text({ el: hit as TextEl })
-        else if (px >= 0 && py >= 0 && px <= this.page.w && py <= this.page.h) this.on.text({ x: px, y: py })
+        else if (this.page.inf || (px >= 0 && py >= 0 && px <= this.page.w && py <= this.page.h)) this.on.text({ x: px, y: py })
       }
     }
   }
 
   /** Agrega un elemento pintándolo encima, sin redibujar toda la página. */
   private append(el: El) {
-    const clean = !this.dirtyBase && !this.base.style.transform
+    const clean = !this.dirtyBase && !this.base.style.transform && this.current().opacity === 1 && (this.split || !this.covered())
     this.commit([...this.els, el])
     if (!clean) return
     this.dirtyBase = false
     const ctx = this.bctx
     this.toView(ctx)
     ctx.save()
-    ctx.beginPath()
-    ctx.rect(0, 0, this.page.w, this.page.h)
-    ctx.clip()
+    this.clip(ctx)
     drawEl(ctx, el, PAPERS[this.page.paper].dark)
     ctx.restore()
     this.paintLive()

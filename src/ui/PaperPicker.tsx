@@ -17,7 +17,7 @@ function Thumb({ template, paper, w, h }: { template: Template; paper: PaperColo
   return <canvas ref={ref} />
 }
 
-export function PaperPicker(p: { template: Template; paper: PaperColor; w: number; h: number; onChange(t: Template, c: PaperColor): void }) {
+export function PaperPicker(p: { only?: Template[]; template: Template; paper: PaperColor; w: number; h: number; onChange(t: Template, c: PaperColor): void }) {
   return (
     <>
       <div class="field">
@@ -33,7 +33,7 @@ export function PaperPicker(p: { template: Template; paper: PaperColor; w: numbe
       <div class="field">
         <span class="field-name">Plantilla</span>
         <div class="templates" role="radiogroup" aria-label="Plantilla">
-          {(Object.keys(TEMPLATES) as Template[]).map((k) => (
+          {(p.only ?? (Object.keys(TEMPLATES) as Template[])).map((k) => (
             <button type="button" role="radio" aria-checked={p.template === k} key={k} onClick={() => p.onChange(k, p.paper)}>
               <Thumb template={k} paper={p.paper} w={p.w} h={p.h} />
               {TEMPLATES[k]}

@@ -1,11 +1,12 @@
 import type { El, Notebook, Page } from '../types'
 import { PAGE_SIZES, uid } from '../types'
-import { getAsset, getPages, putAsset, putNotebook, putPage } from './db'
+import { assetsOf, getAsset, getPages, putAsset, putNotebook, putPage } from './db'
 
 type Draft = Pick<Notebook, 'title' | 'pattern' | 'color' | 'template' | 'paper' | 'size'>
 
 export const blankPage = (n: Pick<Notebook, 'template' | 'paper' | 'size'>): Page => ({
   id: uid(), w: PAGE_SIZES[n.size].w, h: PAGE_SIZES[n.size].h, template: n.template, paper: n.paper, els: [],
+  ...(n.size === 'infinita' ? { inf: true } : {}),
 })
 
 export async function createNotebook(d: Draft): Promise<Notebook> {
@@ -24,6 +25,14 @@ export async function duplicateNotebook(n: Notebook): Promise<Notebook> {
   const copy: Notebook = { ...n, id: uid(), title: `${n.title} (copia)`, pages: pages.map((p) => p.id), fav: false, created: now, updated: now }
   await putNotebook(copy)
   return copy
+}
+
+/** Cuaderno nuevo con las páginas ya guardadas de un PDF. */
+export async function notebookFromPages(title: string, d: Omit<Draft, 'title'>, pages: Page[]): Promise<Notebook> {
+  const now = Date.now()
+  const n: Notebook = { ...d, title, id: uid(), pages: pages.map((p) => p.id), last: 0, fav: false, created: now, updated: now }
+  await putNotebook(n)
+  return n
 }
 
 interface Backup {
@@ -57,9 +66,8 @@ export async function exportBackup(list: Notebook[]): Promise<Blob> {
     const pages = await getPages(info)
     out.notebooks.push({ info, pages })
     for (const p of pages) {
-      for (const e of p.els) {
-        const id = ownImage(e)
-        if (!id || out.assets[id]) continue
+      for (const id of assetsOf(p)) {
+        if (out.assets[id]) continue
         const blob = await getAsset(id)
         if (blob) out.assets[id] = await toDataUrl(blob)
       }
@@ -86,7 +94,7 @@ export async function importBackup(file: Blob): Promise<number> {
   }
   for (const { info, pages } of data.notebooks) {
     const fresh = pages.map((p) => ({
-      ...p, id: uid(),
+      ...p, id: uid(), ...(p.bg ? { bg: ids.get(p.bg) ?? p.bg } : {}),
       els: p.els.map((e) => {
         const own = ownImage(e)
         return own ? { ...e, src: ids.get(own) ?? own } as El : e

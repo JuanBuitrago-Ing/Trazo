@@ -60,8 +60,8 @@ export function typeset(text: string, strokes: Stroke[], font: TextFont, pageW: 
     return { ...prev, text: joined, h, cy: prev.cy - prev.h / 2 + h / 2 }
   }
   const size = fitSize(text, box, font, prev?.font === font ? prev.size : undefined)
-  const x = Math.max(0, Math.min(box.x0, pageW - 160))
-  const w = Math.max(140, pageW - x - 24)
+  const x = pageW === Infinity ? box.x0 : Math.max(0, Math.min(box.x0, pageW - 160))
+  const w = Math.max(140, Math.min(pageW - x - 24, 1400))
   const h = textHeight(text, font, size, w)
   const lines = text.split('\n').length
   const lead = size * FONTS[font].lead

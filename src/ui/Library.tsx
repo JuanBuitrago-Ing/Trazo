@@ -2,7 +2,8 @@ import { useEffect, useState } from 'preact/hooks'
 import type { Notebook } from '../types'
 import { destroyNotebook, listNotebooks, persistent, putNotebook } from '../lib/db'
 import { backupName, deliver } from '../lib/export'
-import { createNotebook, duplicateNotebook, exportBackup, importBackup } from '../lib/library'
+import { importPdf, PdfError } from '../lib/pdf'
+import { createNotebook, duplicateNotebook, exportBackup, importBackup, notebookFromPages } from '../lib/library'
 import { Cover, COVER_COLORS, PATTERNS } from './covers'
 import { Icon } from './icons'
 import { NotebookForm, type Draft } from './NotebookForm'
@@ -27,12 +28,16 @@ function when(t: number) {
   return new Date(t).toLocaleDateString('es-CO', { day: 'numeric', month: 'short' })
 }
 
+export const pdfFail = (e: unknown) =>
+  e instanceof PdfError && e.kind === 'clave' ? 'Ese PDF tiene contraseña. Quítasela y vuelve a abrirlo.' : 'No se pudo abrir ese PDF'
+
 export function Library({ onOpen }: { onOpen(n: Notebook): void }) {
   const [list, setList] = useState<Notebook[] | null>(null)
   const [view, setView] = useState<View>('todos')
   const [q, setQ] = useState('')
   const [form, setForm] = useState<{ draft: Draft; edit?: Notebook } | null>(null)
   const [menu, setMenu] = useState<string | null>(null)
+  const [busy, setBusy] = useState('')
   const [erase, setErase] = useState<Notebook | null>(null)
 
   const refresh = async () => setList((await listNotebooks()).sort((a, b) => b.updated - a.updated))
@@ -47,6 +52,18 @@ export function Library({ onOpen }: { onOpen(n: Notebook): void }) {
     const title = 'Nota del ' + new Date().toLocaleDateString('es-CO', { day: 'numeric', month: 'long' })
     onOpen(await createNotebook({ ...surprise(), title }))
   }
+
+  const openPdf = () => pickFile('application/pdf,.pdf', async (f) => {
+    setBusy('Abriendo el PDF…')
+    try {
+      const pages = await importPdf(f, (i, n) => setBusy(`Página ${i} de ${n}`))
+      const title = f.name.replace(/\.pdf$/i, '').slice(0, 60) || 'PDF'
+      onOpen(await notebookFromPages(title, { ...surprise(), template: 'rayado' }, pages))
+    } catch (e) {
+      setBusy('')
+      toast(pdfFail(e))
+    }
+  })
 
   const backup = async (ns: Notebook[], one?: Notebook) => {
     try {
@@ -99,6 +116,7 @@ export function Library({ onOpen }: { onOpen(n: Notebook): void }) {
         </h1>
         <div class="lib-actions">
           <Btn icon="rayo" label="Nota rápida" text class="soft" onClick={quick} />
+          <Btn icon="pdf" label="Abrir PDF" text class="soft" onClick={openPdf} />
           <Btn icon="mas" label="Nuevo cuaderno" text class="solid" onClick={() => setForm({ draft: surprise() })} />
           <div class="anchor">
             <Btn icon="puntos" label="Más opciones" onClick={() => setMenu('main')} />
@@ -161,6 +179,7 @@ export function Library({ onOpen }: { onOpen(n: Notebook): void }) {
           }}
         />
       )}
+      {busy && <div class="busy" role="status">{busy}</div>}
       {erase && (
         <Sheet title="Borrar para siempre" onClose={() => setErase(null)}>
           <p>“{erase.title}” y sus {erase.pages.length} páginas se borrarán de este dispositivo. No se puede deshacer.</p>

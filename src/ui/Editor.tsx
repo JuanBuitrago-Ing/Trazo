@@ -1,18 +1,23 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
-import type { El, Notebook, Page, Stroke, TextEl, TextFont, Tool } from '../types'
+import type { El, Layer, Notebook, Page, Stroke, TextEl, TextFont, Tool } from '../types'
 import { uid } from '../types'
 import { deletePage, getPages, putNotebook, putPage } from '../lib/db'
 import { FONTS, inkOn, pageToCanvas, textHeight } from '../lib/draw'
 import { DEFAULT_COLORS, Engine, newHistory, type History, type ToolState } from '../lib/engine'
 import { deliver, notebookPdf, pagePng } from '../lib/export'
 import type { Rect } from '../lib/geometry'
-import { onImage } from '../lib/images'
+import { imagesOf, onImage } from '../lib/images'
 import { blankPage, storeImage } from '../lib/library'
+import { layersOf } from '../lib/layers'
 import { PAPERS } from '../lib/paper'
+import { importPdf } from '../lib/pdf'
 import { FAIL_TEXT, getKeys, RecognitionError, recognizeText } from '../lib/recognize'
 import { STICKERS, stickerUrl } from '../lib/stickers'
+import { ENDLESS, pageArea } from '../lib/view'
 import { typeset } from '../lib/typeset'
 import { HandToText } from './HandToText'
+import { LayersPanel } from './LayersPanel'
+import { pdfFail } from './Library'
 import { PaperPicker } from './PaperPicker'
 import { Btn, load, Menu, pickFile, save, Sheet, toast } from './shared'
 import { PALETTE, SIZES, Tray } from './Tray'
@@ -71,6 +76,8 @@ export function Editor({ notebook, onClose }: { notebook: Notebook; onClose(): v
   const pause = useRef(0)
   const queue = useRef(Promise.resolve())
   const lastText = useRef<string | null>(null)
+  const [layers, setLayers] = useState<{ list: Layer[]; active: string }>({ list: layersOf({}), active: '' })
+  const [showLayers, setShowLayers] = useState(false)
   const [reading, setReading] = useState(0)
 
   const rerender = () => tick((n) => n + 1)
@@ -136,7 +143,7 @@ export function Editor({ notebook, onClose }: { notebook: Notebook; onClose(): v
   const addPage = async (at: number, from?: Page) => {
     closeText()
     const cur = page()
-    const p: Page = from ? { ...from, id: uid() } : { ...blankPage(nb.current), w: cur.w, h: cur.h, template: cur.template, paper: cur.paper }
+    const p: Page = from ? { ...from, id: uid() } : { ...blankPage(nb.current), w: cur.w, h: cur.h, template: cur.bg ? nb.current.template : cur.template, paper: cur.paper, ...(cur.inf ? { inf: true } : {}) }
     pages.current = [...pages.current.slice(0, at), p, ...pages.current.slice(at)]
     await putPage(p)
     await savePageList()
@@ -180,7 +187,7 @@ export function Editor({ notebook, onClose }: { notebook: Notebook; onClose(): v
 
   const next = () => {
     if (index.current < pages.current.length - 1) goTo(index.current + 1)
-    else if (page().els.length) void addPage(pages.current.length)
+    else if (page().els.length || page().bg) void addPage(pages.current.length)
     else toast('Esta ya es una página nueva')
   }
   const prev = () => index.current > 0 && goTo(index.current - 1)
@@ -201,9 +208,10 @@ export function Editor({ notebook, onClose }: { notebook: Notebook; onClose(): v
       return
     }
     const s = toState(prefsRef.current)
-    const w = Math.max(160, Math.min(560, page().w - at.x - 24))
+    const edge = page().inf ? Infinity : page().w
+    const w = Math.max(160, Math.min(560, edge - at.x - 24))
     const h = s.size * FONTS[prefsRef.current.font].lead
-    const x = Math.min(at.x, page().w - w - 8)
+    const x = Math.min(at.x, edge - w - 8)
     changeText({ t: 'texto', id: uid(), text: '', font: prefsRef.current.font, size: s.size, c: s.color, cx: x + w / 2, cy: at.y, w, h, r: 0 })
   }
 
@@ -250,7 +258,7 @@ export function Editor({ notebook, onClose }: { notebook: Notebook; onClose(): v
         return
       }
       const prev = join && lastText.current ? e.find(lastText.current) : undefined
-      const el = typeset(label, strokes, prefsRef.current.font, page().w, prev?.t === 'texto' ? prev : undefined)
+      const el = typeset(label, strokes, prefsRef.current.font, page().inf ? Infinity : page().w, prev?.t === 'texto' && prev.l === strokes[0].l ? prev : undefined)
       e.replace(new Set(strokes.map((s) => s.id)), el)
       lastText.current = el.id
     } catch (err) {
@@ -310,7 +318,9 @@ export function Editor({ notebook, onClose }: { notebook: Notebook; onClose(): v
       }
       pages.current = list
       e = engine.current = new Engine(host.current!, toState(prefsRef.current), {
-        change: (els) => setPage({ ...page(), els }),
+        change: (els, layers) => setPage({ ...page(), els, layers }),
+        layers: (list, active) => setLayers({ list, active }),
+        hiddenLayer: () => toast('Esta capa está oculta. Muéstrala o elige otra.'),
         history: (u, r) => setHist({ u, r }),
         selection: (rect, n) => setSel(rect ? { rect, n } : null),
         text: (at) => handlers.current.openText(at),
@@ -408,6 +418,28 @@ export function Editor({ notebook, onClose }: { notebook: Notebook; onClose(): v
     }
   })
 
+  const addPdf = () => pickFile('application/pdf,.pdf', async (f) => {
+    closeText()
+    setBusy('Abriendo el PDF…')
+    try {
+      const added = await importPdf(f, (i, n) => setBusy(`Página ${i} de ${n}`))
+      if (!engine.current) return
+      const at = index.current + 1
+      pages.current = [...pages.current.slice(0, at), ...added, ...pages.current.slice(at)]
+      await savePageList()
+      goTo(at)
+    } catch (e) {
+      toast(pdfFail(e))
+    }
+    setBusy('')
+  })
+
+  const changePaper = () => {
+    if (page().bg) return toast('Esta página viene de un PDF y su fondo no cambia')
+    closeText()
+    setPanel('papel')
+  }
+
   const exportAs = async (kind: 'png' | 'pdf', share: boolean) => {
     setPanel(null)
     closeText()
@@ -450,16 +482,19 @@ export function Editor({ notebook, onClose }: { notebook: Notebook; onClose(): v
           <Btn icon="letra" label="Letra a texto" class={reading ? 'reading' : ''} on={prefs.toText} onClick={toggleToText} />
           <Btn icon="sticker" label="Stickers" on={panel === 'stickers'} onClick={() => setPanel(panel === 'stickers' ? null : 'stickers')} />
           <Btn icon="imagen" label="Agregar imagen" onClick={addPhoto} />
-          <Btn icon="papel" label="Cambiar papel" class="wide-only" onClick={() => { closeText(); setPanel('papel') }} />
+          <Btn icon="capas" label="Capas" class="wide-only" on={showLayers} onClick={() => setShowLayers(!showLayers)} />
+          <Btn icon="papel" label="Cambiar papel" class="wide-only" onClick={changePaper} />
           <Btn icon="compartir" label="Exportar" onClick={() => setPanel('exportar')} />
           <div class="anchor">
             <Btn icon="puntos" label="Más opciones" onClick={() => setMenu(true)} />
             {menu && (
               <Menu class="right" onClose={() => setMenu(false)} items={[
-                { icon: 'papel', label: 'Cambiar papel', run: () => { closeText(); setPanel('papel') } },
+                { icon: 'papel', label: 'Cambiar papel', run: changePaper },
+                { icon: 'capas', label: 'Capas', run: () => setShowLayers(true) },
+                { icon: 'pdf', label: 'Agregar un PDF', run: addPdf },
                 { icon: 'letra', label: 'Ajustes de letra a texto', run: () => setPanel('letra') },
                 { icon: 'pantalla', label: 'Pantalla completa', run: fullscreen },
-                { icon: 'elipse', label: 'Ver página completa', run: () => en().fit(true) },
+                { icon: 'elipse', label: p?.inf ? 'Ver todo el dibujo' : 'Ver página completa', run: () => en().fit(true) },
                 {
                   icon: 'dedo',
                   label: { auto: 'Dedo: automático', si: 'Dedo: dibuja', no: 'Dedo: mueve la hoja' }[prefs.finger],
@@ -497,6 +532,10 @@ export function Editor({ notebook, onClose }: { notebook: Notebook; onClose(): v
         </div>
       )}
 
+      {showLayers && ready && layers.active && (
+        <div class={drawing ? 'quiet' : ''}><LayersPanel engine={en()} layers={layers.list} active={layers.active} onClose={() => setShowLayers(false)} /></div>
+      )}
+
       {ready && (
         <div class={`pager ${drawing ? 'quiet' : ''}`}>
           <Btn icon="atras" label="Página anterior" disabled={index.current === 0} onClick={prev} />
@@ -532,7 +571,7 @@ export function Editor({ notebook, onClose }: { notebook: Notebook; onClose(): v
       {panel === 'letra' && <HandToText onClose={() => { setPanel(null); if (!getKeys()) setPrefs({ toText: false }) }} onReady={startToText} />}
       {panel === 'papel' && p && (
         <Sheet title="Papel de esta página" onClose={() => setPanel(null)} wide>
-          <PaperPicker template={p.template} paper={p.paper} w={p.w} h={p.h} onChange={(template, paper) => {
+          <PaperPicker only={p.inf ? ENDLESS : undefined} template={p.template} paper={p.paper} w={p.w} h={p.h} onChange={(template, paper) => {
             const np = { ...page(), template, paper }
             setPage(np)
             en().setPaper(np)
@@ -583,10 +622,13 @@ const isWriting = (e: El): e is Stroke => e.t === 'trazo' && WRITING.includes(e.
 
 function PageThumb({ page }: { page: Page }) {
   const ref = useRef<HTMLDivElement>(null)
+  const area = pageArea(page)
+  const w = area.x1 - area.x0
+  const h = area.y1 - area.y0
   useEffect(() => {
     const el = ref.current!
     let seen = false
-    const draw = () => seen && el.replaceChildren(pageToCanvas(page, 260 / Math.max(page.w, page.h)))
+    const draw = () => seen && el.replaceChildren(pageToCanvas(page, 260 / Math.max(w, h)))
     // Solo se dibujan las que se ven: un cuaderno puede tener cientos.
     const io = new IntersectionObserver((es) => {
       if (es.some((e) => e.isIntersecting) && !seen) {
@@ -595,13 +637,20 @@ function PageThumb({ page }: { page: Page }) {
       }
     })
     io.observe(el)
-    const off = onImage(draw)
+    const own = imagesOf(page)
+    // Una vez por imagen: al dibujar otras miniaturas esta puede salir de memoria.
+    const off = onImage((src) => {
+      const i = own.indexOf(src)
+      if (i < 0) return
+      own.splice(i, 1)
+      draw()
+    })
     return () => {
       io.disconnect()
       off()
     }
   }, [page])
-  return <div ref={ref} style={{ aspectRatio: `${page.w} / ${page.h}` }} />
+  return <div ref={ref} style={{ aspectRatio: `${w} / ${h}` }} />
 }
 
 function TextBox(p: { t: TextEl; view: Engine['view']; dark: boolean; onPatch(t: Partial<TextEl>): void; onFont(f: TextFont): void; onDone(): void }) {

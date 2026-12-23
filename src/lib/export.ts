@@ -1,6 +1,7 @@
 import type { Notebook, Page } from '../types'
 import { pageToCanvas } from './draw'
-import { loadImages } from './images'
+import { holdImages } from './images'
+import { pageArea } from './view'
 
 // Sin tildes: algunos navegadores descartan el nombre del archivo si las lleva.
 const clean = (s: string) => s.normalize('NFD').replace(/[^\x20-\x7e]/g, '').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 80) || 'Cuaderno'
@@ -35,8 +36,7 @@ export async function deliver(blob: Blob, name: string, share: boolean): Promise
 }
 
 export async function pagePng(n: Notebook, page: Page, index: number) {
-  await loadImages(page.els)
-  const c = pageToCanvas(page, 2)
+  const c = pageToCanvas(page, 2, await holdImages(page))
   const blob = await new Promise<Blob>((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error('png'))), 'image/png'))
   return { blob, name: `${clean(n.title)} - pagina ${index + 1}.png` }
 }
@@ -47,14 +47,15 @@ export async function notebookPdf(n: Notebook, pages: Page[], progress: (i: numb
   for (let i = 0; i < pages.length; i++) {
     progress(i + 1)
     const p = pages[i]
-    await loadImages(p.els)
-    // 1000 unidades equivalen al ancho de una hoja A4.
-    const w = (p.w / 1000) * 595.28
-    const h = (p.h / 1000) * 595.28
+    const area = pageArea(p)
+    // 1000 unidades equivalen al ancho de una hoja A4. Un PDF admite hasta 14400 puntos por lado.
+    const k = Math.min(0.59528, 14000 / Math.max(area.x1 - area.x0, area.y1 - area.y0))
+    const w = (area.x1 - area.x0) * k
+    const h = (area.y1 - area.y0) * k
     const dir = w > h ? 'landscape' : 'portrait'
     if (pdf) pdf.addPage([w, h], dir)
     else pdf = new jsPDF({ unit: 'pt', format: [w, h], orientation: dir, compress: true })
-    const c = pageToCanvas(p, 2)
+    const c = pageToCanvas(p, 2, await holdImages(p))
     pdf.addImage(c.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, w, h)
     c.width = 0
     await new Promise((r) => setTimeout(r))

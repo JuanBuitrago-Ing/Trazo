@@ -249,6 +249,20 @@ input[type=color] { position: absolute; inset: 0; width: 100%; height: 100%; opa
 .pages .new { min-height: 180px; border-style: dashed; color: var(--blue-ink); font-weight: 650; }
 .pages li > div { display: flex; align-items: center; justify-content: center; font-weight: 650; }
 
+/* Hoja infinita: bordes que se abren. */
+.sizes i.endless { border-style: dashed; border-radius: 6px; }
+
+.layers { position: absolute; z-index: 12; top: 68px; right: 12px; width: 272px; padding: 8px 12px 10px 16px; border-radius: 18px; background: var(--surface); box-shadow: var(--shadow); animation: rise .18s; }
+.layers header { display: flex; align-items: center; margin-right: -4px; }
+.layers h2 { font-size: 18px; flex: 1; }
+.layers ul { margin: 4px -4px 10px -8px; max-height: min(320px, 38vh); overflow-y: auto; display: grid; gap: 4px; }
+.layers li { display: flex; align-items: center; border-radius: 12px; }
+.layers li.on { background: var(--sunk); box-shadow: inset 0 0 0 2px var(--blue); }
+.layers li .off { opacity: .45; }
+.layers .pick, .layers input[type=text] { flex: 1; min-width: 0; height: 46px; text-align: left; font-weight: 600; background: none; border: 0; padding: 0 8px 0 4px; border-radius: 10px; user-select: text; -webkit-user-select: text; }
+.layers footer { display: flex; justify-content: space-between; margin: 0 -6px; }
+.layers footer .with-text { padding: 0 10px; }
+
 /* Un renglón que se escribe solo mientras se lee la letra. */
 .btn.reading::after { content: ''; position: absolute; left: 10px; right: 10px; bottom: 5px; height: 3px; border-radius: 2px; background: var(--red); transform-origin: 0 50%; animation: reading 1s ease-in-out infinite; }
 @keyframes reading { 0% { transform: scaleX(0); } 70%, 100% { transform: scaleX(1); } }
@@ -262,6 +276,7 @@ input[type=color] { position: absolute; inset: 0; width: 100%; height: 100%; opa
 /* Tablet vertical: colores y grosores suben a una segunda fila. */
 @media (max-width: 1020px) {
   .pager { top: 68px; bottom: auto; right: 10px; }
+  .layers { top: 122px; }
 }
 @media (max-width: 860px) and (min-height: 501px) {
   .tray { flex-direction: column-reverse; align-items: center; height: auto; padding: 0 10px; }
@@ -278,7 +293,9 @@ input[type=color] { position: absolute; inset: 0; width: 100%; height: 100%; opa
 @media (max-width: 600px) {
   .library { padding-left: 18px; padding-right: 18px; }
   .shelf { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 18px; }
-  .lib-actions { width: 100%; }
+  .lib-actions { width: 100%; flex-wrap: wrap; }
+  .lib-actions .solid { order: -1; flex-basis: calc(100% - 60px) !important; }
+  .lib-actions > .anchor { order: -1; }
   .lib-actions .with-text { flex: 1 1 auto; padding: 0 9px; gap: 6px; }
   .lib-actions { gap: 6px; }
   .search { flex: 1 1 100%; }
