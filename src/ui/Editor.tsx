@@ -19,7 +19,7 @@ import { STICKERS, stickerUrl } from '../lib/stickers'
 import { ENDLESS, pageArea } from '../lib/view'
 import { typeset } from '../lib/typeset'
 import { AudioPanel } from './AudioPanel'
-import { CardsPanel, type CardDraft } from './CardsPanel'
+import { CardsPanel, EXAMPLE, type CardDraft } from './CardsPanel'
 import { HandToText } from './HandToText'
 import { LayersPanel } from './LayersPanel'
 import { pdfFail } from './Library'
@@ -91,7 +91,7 @@ export function Editor({ notebook, onClose }: { notebook: Notebook; onClose(): v
   const [side, setSide] = useState<'capas' | 'audio' | 'estudio' | null>(null)
   const cards = useRef<Card[]>([])
   const [draft, setDraft] = useState<CardDraft | null>(null)
-  const [study, setStudy] = useState<StudyMode | null>(null)
+  const [study, setStudy] = useState<StudyMode | 'ejemplo' | null>(null)
   const recorder = useRef<Recorder | null>(null)
   const player = useRef<Player>(null as unknown as Player)
   player.current ??= new Player(() => {
@@ -679,7 +679,8 @@ export function Editor({ notebook, onClose }: { notebook: Notebook; onClose(): v
           ? <LayersPanel engine={en()} layers={layers.list} active={layers.active} onClose={() => setSide(null)} />
           : side === 'estudio' ? <CardsPanel
               cards={cards.current} draft={draft} onDraft={setDraft} onSave={saveDraft} onDelete={deleteCard}
-              onStudy={(m) => { closeText(); setStudy(m) }} onClose={() => setSide(null)}
+              onStudy={(m) => { closeText(); setStudy(m) }} onExample={() => { closeText(); setStudy('ejemplo') }}
+              onLasso={() => { closeText(); setPrefs({ tool: 'lazo' }); toast('Encierra una pregunta en tu hoja') }} onClose={() => setSide(null)}
             />
           : <AudioPanel
               list={(nb.current.recordings ?? []).filter((r) => r.id !== recorder.current?.id)} player={player.current} recording={recorder.current?.ms ?? null}
@@ -765,7 +766,8 @@ export function Editor({ notebook, onClose }: { notebook: Notebook; onClose(): v
           </ol>
         </Sheet>
       )}
-      {study && <Study title={notebook.title} cards={cards.current} mode={study} onClose={() => setStudy(null)} onGrade={(c) => void saveCards((l) => l.map((x) => (x.id === c.id ? c : x)))} />}
+      {study === 'ejemplo' && <Study title="Ejemplo" cards={EXAMPLE} mode="repaso" onClose={() => setStudy(null)} onGrade={() => undefined} />}
+      {study && study !== 'ejemplo' && <Study title={notebook.title} cards={cards.current} mode={study} onClose={() => setStudy(null)} onGrade={(c) => void saveCards((l) => l.map((x) => (x.id === c.id ? c : x)))} />}
       {busy && <div class="busy" role="status">{busy}</div>}
     </div>
   )
