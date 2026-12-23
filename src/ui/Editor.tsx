@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
-import type { El, Notebook, Page, TextEl, TextFont, Tool } from '../types'
+import type { El, Notebook, Page, Stroke, TextEl, TextFont, Tool } from '../types'
 import { uid } from '../types'
 import { deletePage, getPages, putNotebook, putPage } from '../lib/db'
 import { FONTS, inkOn, pageToCanvas, textHeight } from '../lib/draw'
@@ -9,7 +9,10 @@ import type { Rect } from '../lib/geometry'
 import { onImage } from '../lib/images'
 import { blankPage, storeImage } from '../lib/library'
 import { PAPERS } from '../lib/paper'
+import { FAIL_TEXT, getKeys, RecognitionError, recognizeText } from '../lib/recognize'
 import { STICKERS, stickerUrl } from '../lib/stickers'
+import { typeset } from '../lib/typeset'
+import { HandToText } from './HandToText'
 import { PaperPicker } from './PaperPicker'
 import { Btn, load, Menu, pickFile, save, Sheet, toast } from './shared'
 import { PALETTE, SIZES, Tray } from './Tray'
@@ -24,8 +27,10 @@ interface Prefs {
   eraserWhole: boolean
   finger: ToolState['finger']
   font: TextFont
+  /** Convertir la letra a mano al hacer una pausa. */
+  toText: boolean
 }
-const PREFS: Prefs = { tool: 'pluma', colors: {}, sizes: {}, recent: [], shape: 'rect', fill: false, eraserWhole: false, finger: 'auto', font: 'normal' }
+const PREFS: Prefs = { tool: 'pluma', colors: {}, sizes: {}, recent: [], shape: 'rect', fill: false, eraserWhole: false, finger: 'auto', font: 'normal', toText: false }
 
 const toState = (p: Prefs): ToolState => ({
   tool: p.tool, shape: p.shape, fill: p.fill, eraserWhole: p.eraserWhole, finger: p.finger,
@@ -33,9 +38,13 @@ const toState = (p: Prefs): ToolState => ({
   size: p.sizes[p.tool] ?? SIZES[p.tool].list[1],
 })
 
+/** Pausa que marca el final de lo que se estaba escribiendo. */
+const PAUSE_MS = 1400
+const WRITING: Tool[] = ['pluma', 'boligrafo', 'lapiz']
+
 let clipboard: El[] = []
 
-type Panel = 'paginas' | 'papel' | 'stickers' | 'exportar' | null
+type Panel = 'paginas' | 'papel' | 'stickers' | 'exportar' | 'letra' | null
 
 export function Editor({ notebook, onClose }: { notebook: Notebook; onClose(): void }) {
   const host = useRef<HTMLDivElement>(null)
@@ -58,6 +67,11 @@ export function Editor({ notebook, onClose }: { notebook: Notebook; onClose(): v
   const [text, setText] = useState<TextEl | null>(null)
   const textRef = useRef<TextEl | null>(null)
   const [busy, setBusy] = useState('')
+  const written = useRef<Stroke[]>([])
+  const pause = useRef(0)
+  const queue = useRef(Promise.resolve())
+  const lastText = useRef<string | null>(null)
+  const [reading, setReading] = useState(0)
 
   const rerender = () => tick((n) => n + 1)
   const page = () => pages.current[index.current]
@@ -101,6 +115,9 @@ export function Editor({ notebook, onClose }: { notebook: Notebook; onClose(): v
 
   const goTo = (i: number) => {
     closeText()
+    clearTimeout(pause.current)
+    written.current = []
+    lastText.current = null
     index.current = Math.max(0, Math.min(pages.current.length - 1, i))
     const p = page()
     let h = histories.current.get(p.id)
@@ -206,10 +223,80 @@ export function Editor({ notebook, onClose }: { notebook: Notebook; onClose(): v
     changeText({ ...n, h, cy: t.cy - t.h / 2 + h / 2 })
   }
 
+  // ---------- letra a texto ----------
+
+  /** De a una: la segunda frase necesita saber dónde quedó la primera. */
+  const convert = (strokes: Stroke[], join: boolean) => {
+    queue.current = queue.current.then(() => convertNow(strokes, join))
+  }
+
+  const convertNow = async (strokes: Stroke[], join: boolean) => {
+    const keys = getKeys()
+    if (!keys) {
+      setPanel('letra')
+      return
+    }
+    const pageId = page().id
+    setReading((n) => n + 1)
+    try {
+      const label = await recognizeText(strokes, keys)
+      // No se cambia la hoja mientras el lápiz está escribiendo.
+      while (engine.current?.busy) await new Promise((r) => setTimeout(r, 120))
+      const e = engine.current
+      // Si entretanto se borró algo o se cambió de página, se deja como está.
+      if (!e || page().id !== pageId || !strokes.every((s) => e.has(s.id))) return
+      if (!label) {
+        toast('No pude leer esa parte. Tu letra sigue ahí.')
+        return
+      }
+      const prev = join && lastText.current ? e.find(lastText.current) : undefined
+      const el = typeset(label, strokes, prefsRef.current.font, page().w, prev?.t === 'texto' ? prev : undefined)
+      e.replace(new Set(strokes.map((s) => s.id)), el)
+      lastText.current = el.id
+    } catch (err) {
+      toast(FAIL_TEXT[err instanceof RecognitionError ? err.kind : 'servicio'])
+    } finally {
+      setReading((n) => n - 1)
+    }
+  }
+
+  const waitPause = () => {
+    clearTimeout(pause.current)
+    if (!written.current.length) return
+    pause.current = window.setTimeout(() => {
+      if (engine.current?.busy) return waitPause()
+      const list = written.current.filter((s) => engine.current?.has(s.id))
+      written.current = []
+      if (list.length) convert(list, true)
+    }, PAUSE_MS)
+  }
+
+  const onStroke = (s: Stroke) => {
+    if (!prefsRef.current.toText || !WRITING.includes(s.tool)) return
+    written.current.push(s)
+    waitPause()
+  }
+
+  const toggleToText = () => {
+    if (prefsRef.current.toText) {
+      setPrefs({ toText: false })
+      clearTimeout(pause.current)
+      written.current = []
+      toast('Tu letra se queda a mano')
+    } else if (getKeys()) startToText()
+    else setPanel('letra')
+  }
+
+  const startToText = () => {
+    setPanel(null)
+    setPrefs({ toText: true, ...(WRITING.includes(prefsRef.current.tool) ? {} : { tool: 'pluma' as Tool }) })
+    toast('Escribe y haz una pausa: tu letra cambia a texto')
+  }
+
   // ---------- montaje ----------
 
-  const handlers = useRef({ next, prev, openText })
-  handlers.current = { next, prev, openText }
+  const handlers = useRef({ next, prev, openText, onStroke })
+  handlers.current = { next, prev, openText, onStroke }
 
   useEffect(() => {
     let alive = true
@@ -230,6 +317,7 @@ export function Editor({ notebook, onClose }: { notebook: Notebook; onClose(): v
         view: () => textRef.current && rerender(),
         swipe: (d) => (d > 0 ? handlers.current.next() : handlers.current.prev()),
         drawing: setDrawing,
+        stroke: (s) => handlers.current.onStroke(s),
       })
       if (import.meta.env.DEV) (window as unknown as { __trazo: Engine }).__trazo = e
       goTo(nb.current.last)
@@ -250,6 +338,7 @@ export function Editor({ notebook, onClose }: { notebook: Notebook; onClose(): v
     } catch { /* marco aislado: el botón de volver funciona igual */ }
     return () => {
       alive = false
+      clearTimeout(pause.current)
       document.removeEventListener('visibilitychange', hide)
       window.removeEventListener('pagehide', hide)
       window.removeEventListener('popstate', back)
@@ -358,6 +447,7 @@ export function Editor({ notebook, onClose }: { notebook: Notebook; onClose(): v
           <Btn icon="rehacer" label="Rehacer" disabled={!hist.r} onClick={() => en().redo()} />
         </div>
         <div class="group end">
+          <Btn icon="letra" label="Letra a texto" class={reading ? 'reading' : ''} on={prefs.toText} onClick={toggleToText} />
           <Btn icon="sticker" label="Stickers" on={panel === 'stickers'} onClick={() => setPanel(panel === 'stickers' ? null : 'stickers')} />
           <Btn icon="imagen" label="Agregar imagen" onClick={addPhoto} />
           <Btn icon="papel" label="Cambiar papel" class="wide-only" onClick={() => { closeText(); setPanel('papel') }} />
@@ -367,6 +457,7 @@ export function Editor({ notebook, onClose }: { notebook: Notebook; onClose(): v
             {menu && (
               <Menu class="right" onClose={() => setMenu(false)} items={[
                 { icon: 'papel', label: 'Cambiar papel', run: () => { closeText(); setPanel('papel') } },
+                { icon: 'letra', label: 'Ajustes de letra a texto', run: () => setPanel('letra') },
                 { icon: 'pantalla', label: 'Pantalla completa', run: fullscreen },
                 { icon: 'elipse', label: 'Ver página completa', run: () => en().fit(true) },
                 {
@@ -395,6 +486,9 @@ export function Editor({ notebook, onClose }: { notebook: Notebook; onClose(): v
       {sel && !text && (
         <div class="sel-bar" style={{ left: `clamp(8px, ${(sel.rect.x0 + sel.rect.x1) / 2}px - 150px, calc(100% - 308px))`, top: `${Math.max(64, sel.rect.y0 - 2)}px` }}>
           <Btn icon="duplicar" label="Duplicar" onClick={() => en().duplicateSelection()} />
+          {en().selection().some(isWriting) && (
+            <Btn icon="letra" label="Convertir en texto" class={reading ? 'reading' : ''} onClick={() => convert(en().selection().filter(isWriting), false)} />
+          )}
           <label class="btn" title="Cambiar color"><i class="rainbow" /><input id="sel-color" type="color" aria-label="Cambiar color" onChange={(e) => en().recolorSelection(e.currentTarget.value)} /></label>
           <Btn icon="frente" label="Traer al frente" onClick={() => en().orderSelection(true)} />
           <Btn icon="fondo" label="Enviar al fondo" onClick={() => en().orderSelection(false)} />
@@ -435,6 +529,7 @@ export function Editor({ notebook, onClose }: { notebook: Notebook; onClose(): v
           </div>
         </Sheet>
       )}
+      {panel === 'letra' && <HandToText onClose={() => { setPanel(null); if (!getKeys()) setPrefs({ toText: false }) }} onReady={startToText} />}
       {panel === 'papel' && p && (
         <Sheet title="Papel de esta página" onClose={() => setPanel(null)} wide>
           <PaperPicker template={p.template} paper={p.paper} w={p.w} h={p.h} onChange={(template, paper) => {
@@ -483,6 +578,8 @@ export function Editor({ notebook, onClose }: { notebook: Notebook; onClose(): v
     </div>
   )
 }
+
+const isWriting = (e: El): e is Stroke => e.t === 'trazo' && WRITING.includes(e.tool)
 
 function PageThumb({ page }: { page: Page }) {
   const ref = useRef<HTMLDivElement>(null)

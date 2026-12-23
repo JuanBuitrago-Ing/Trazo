@@ -31,6 +31,7 @@ const P: Record<string, JSX.Element> = {
   rect: <path d="M4 6h16v12H4z" />,
   elipse: <ellipse cx="12" cy="12" rx="8.500" ry="7" />,
   triangulo: <path d="M12 4.500L20.500 19h-17z" />,
+  letra: <path d="M3 17c2-7 5-9 6-6s-3 6-3 3 5-1 6 0M14 19l3.500-10L21 19M15.200 16h4.600M13 5h7M17.500 2.500L20 5l-2.500 2.500" />,
   listo: <path d="M5 12.500l4.500 4.500L19 7" />,
 }
 

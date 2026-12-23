@@ -27,6 +27,8 @@ export interface EngineEvents {
   view(): void
   swipe(dir: 1 | -1): void
   drawing(active: boolean): void
+  /** Se terminó un trazo a mano. */
+  stroke(s: Stroke): void
 }
 
 interface View { s: number; x: number; y: number }
@@ -476,6 +478,22 @@ export class Engine {
     } else this.commit(has ? this.els.map((e) => (e.id === el.id ? el : e)) : [...this.els, el])
   }
 
+  /** Hay un trazo o arrastre en curso. */
+  get busy() {
+    return !!this.drag || !!this.pinch
+  }
+
+  has = (id: string) => this.els.some((e) => e.id === id)
+  find = (id: string) => this.els.find((e) => e.id === id)
+
+  /** Cambia la letra a mano por texto en un solo paso de deshacer. */
+  replace(ids: Set<string>, el: El) {
+    const at = this.els.reduce((last, e, i) => (ids.has(e.id) ? i : last), -1)
+    this.commit(this.els.flatMap((e, i) => (i === at ? [el] : ids.has(e.id) || e.id === el.id ? [] : [e])))
+    for (const id of ids) this.selected.delete(id)
+    this.emitSelection()
+  }
+
   add(el: El) {
     this.commit([...this.els, el])
   }
@@ -776,6 +794,7 @@ export class Engine {
       }
       case 'ink':
         this.append(d.snapped ?? d.stroke)
+        if (!d.snapped) this.on.stroke(d.stroke)
         break
       case 'erase':
         if (this.els !== d.before) {

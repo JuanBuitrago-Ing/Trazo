@@ -249,6 +249,14 @@ input[type=color] { position: absolute; inset: 0; width: 100%; height: 100%; opa
 .pages .new { min-height: 180px; border-style: dashed; color: var(--blue-ink); font-weight: 650; }
 .pages li > div { display: flex; align-items: center; justify-content: center; font-weight: 650; }
 
+/* Un renglón que se escribe solo mientras se lee la letra. */
+.btn.reading::after { content: ''; position: absolute; left: 10px; right: 10px; bottom: 5px; height: 3px; border-radius: 2px; background: var(--red); transform-origin: 0 50%; animation: reading 1s ease-in-out infinite; }
+@keyframes reading { 0% { transform: scaleX(0); } 70%, 100% { transform: scaleX(1); } }
+.keys p { margin-bottom: 14px; }
+.keys a { color: var(--blue-ink); font-weight: 600; }
+.keys input[type=password] { width: 100%; height: 48px; padding: 0 14px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--surface); }
+.keys .error { color: var(--red); font-weight: 600; }
+
 /* ---------- tamaños ---------- */
 
 /* Tablet vertical: colores y grosores suben a una segunda fila. */

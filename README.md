@@ -7,6 +7,7 @@ Cuadernos para escribir a mano y dibujar en tablet, celular o computador. Sin cu
 - **Diez herramientas:** pluma, bolígrafo, lápiz, pincel, acuarela, resaltador, goma, formas, texto y lazo. La pluma, el lápiz y el pincel responden a la presión.
 - **Gestos:** dos dedos acercan y mueven la hoja, un toque con dos dedos deshace y con tres rehace. Cuando usas un lápiz, el dedo deja de dibujar y solo mueve la hoja.
 - **Figuras:** dibuja una línea, óvalo, rectángulo o triángulo y deja la punta quieta: se endereza sola.
+- **Letra a texto:** con el botón de la barra encendido, tu letra cambia a texto cuando haces una pausa. También puedes convertir lo que encierres con el lazo. Ver abajo.
 - **Cuadernos:** portadas y colores para elegir, diez plantillas de papel, cuatro colores de hoja y stickers.
 - **Tus archivos son tuyos:** exporta una página en PNG, un cuaderno en PDF o una copia completa para pasarla a otro dispositivo.
 
@@ -15,6 +16,12 @@ Los cuadernos se guardan en el navegador del dispositivo donde los haces. No se 
 ## Instalar
 
 Abre la app en el navegador de la tablet y, en su menú, elige **Agregar a la pantalla de inicio** o **Instalar**. Si el navegador no tiene esa opción, la app funciona igual desde la pestaña, con pantalla completa en el menú del cuaderno.
+
+## Letra a texto
+
+La lectura la hace [MyScript](https://developer.myscript.com), en español de Colombia. Cada persona usa su propia cuenta: la app pide las dos claves (application key y HMAC key) la primera vez y las guarda solo en ese dispositivo. No van en las copias ni en este repositorio.
+
+Los trazos que se convierten se envían a MyScript por internet. Sin conexión, o si el servicio falla, la letra se queda como estaba.
 
 ## Desarrollo
 
