@@ -11,6 +11,8 @@ Cuadernos para escribir a mano y dibujar en tablet, celular o computador. Sin cu
 - **PDF:** abre un documento como cuaderno, o agrégalo a uno que ya tengas, y escribe encima.
 - **Capas:** hasta ocho por página, con opacidad. La goma y el lazo solo tocan la capa elegida.
 - **Hoja infinita:** para mapas mentales y dibujos sin borde.
+- **Audio:** graba mientras escribes. Al escuchar, lo que aún no habías escrito se ve tenue, y desde el lazo puedes saltar al momento en que anotaste algo.
+- **Enderezar letra:** encierra tus renglones con el lazo y quedan rectos y parejos.
 - **Cuadernos:** portadas y colores para elegir, diez plantillas de papel, cuatro colores de hoja y stickers.
 - **Tus archivos son tuyos:** exporta una página en PNG, un cuaderno en PDF o una copia completa para pasarla a otro dispositivo.
 

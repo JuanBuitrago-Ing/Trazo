@@ -65,12 +65,10 @@ export async function exportBackup(list: Notebook[]): Promise<Blob> {
   for (const info of list) {
     const pages = await getPages(info)
     out.notebooks.push({ info, pages })
-    for (const p of pages) {
-      for (const id of assetsOf(p)) {
-        if (out.assets[id]) continue
-        const blob = await getAsset(id)
-        if (blob) out.assets[id] = await toDataUrl(blob)
-      }
+    for (const id of [...(info.recordings ?? []).map((r) => r.id), ...pages.flatMap(assetsOf)]) {
+      if (out.assets[id]) continue
+      const blob = await getAsset(id)
+      if (blob) out.assets[id] = await toDataUrl(blob)
     }
   }
   return new Blob([JSON.stringify(out)], { type: 'application/json' })
@@ -87,7 +85,7 @@ export async function importBackup(file: Blob): Promise<number> {
   }
   const ids = new Map<string, string>()
   for (const [old, url] of Object.entries(data.assets ?? {})) {
-    if (!/^data:image\/(png|jpeg|webp|gif)[;,]/.test(url)) continue
+    if (!/^data:(image\/(png|jpeg|webp|gif)|audio\/(webm|mp4|ogg))[;,]/.test(url)) continue
     const id = uid()
     ids.set(old, id)
     await putAsset(id, fromDataUrl(url))
@@ -97,11 +95,14 @@ export async function importBackup(file: Blob): Promise<number> {
       ...p, id: uid(), ...(p.bg ? { bg: ids.get(p.bg) ?? p.bg } : {}),
       els: p.els.map((e) => {
         const own = ownImage(e)
-        return own ? { ...e, src: ids.get(own) ?? own } as El : e
+        const rec = e.rec && ids.get(e.rec)
+        return { ...e, ...(own ? { src: ids.get(own) ?? own } : {}), ...(rec ? { rec } : {}) } as El
       }),
     }))
     await Promise.all(fresh.map(putPage))
-    await putNotebook({ ...info, id: uid(), pages: fresh.map((p) => p.id), last: 0, trashed: undefined })
+    await putNotebook({ ...info, id: uid(), pages: fresh.map((p) => p.id), last: 0, trashed: undefined,
+      ...(info.recordings ? { recordings: info.recordings.flatMap((r) => (ids.has(r.id) ? [{ ...r, id: ids.get(r.id)! }] : [])) } : {}),
+    })
   }
   return data.notebooks.length
 }

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
-import type { El, Layer, Notebook, Page, Stroke, TextEl, TextFont, Tool } from '../types'
+import type { El, Layer, Notebook, Page, Recording, Stroke, TextEl, TextFont, Tool } from '../types'
 import { uid } from '../types'
-import { deletePage, getPages, putNotebook, putPage } from '../lib/db'
+import { clock, Player, Recorder, type MicFail } from '../lib/audio'
+import { deleteAsset, deletePage, getPages, putNotebook, putPage } from '../lib/db'
 import { FONTS, inkOn, pageToCanvas, textHeight } from '../lib/draw'
 import { DEFAULT_COLORS, Engine, newHistory, type History, type ToolState } from '../lib/engine'
 import { deliver, notebookPdf, pagePng } from '../lib/export'
@@ -12,9 +13,11 @@ import { layersOf } from '../lib/layers'
 import { PAPERS } from '../lib/paper'
 import { importPdf } from '../lib/pdf'
 import { FAIL_TEXT, getKeys, RecognitionError, recognizeText } from '../lib/recognize'
+import { straighten } from '../lib/straighten'
 import { STICKERS, stickerUrl } from '../lib/stickers'
 import { ENDLESS, pageArea } from '../lib/view'
 import { typeset } from '../lib/typeset'
+import { AudioPanel } from './AudioPanel'
 import { HandToText } from './HandToText'
 import { LayersPanel } from './LayersPanel'
 import { pdfFail } from './Library'
@@ -45,6 +48,11 @@ const toState = (p: Prefs): ToolState => ({
 
 /** Pausa que marca el final de lo que se estaba escribiendo. */
 const PAUSE_MS = 1400
+const MIC_FAIL: Record<MicFail, string> = {
+  permiso: 'No hay permiso para usar el micrófono. Actívalo en los ajustes del navegador.',
+  sinMicrofono: 'No se encontró un micrófono',
+  noDisponible: 'Este navegador no permite grabar audio',
+}
 const WRITING: Tool[] = ['pluma', 'boligrafo', 'lapiz']
 
 let clipboard: El[] = []
@@ -77,7 +85,14 @@ export function Editor({ notebook, onClose }: { notebook: Notebook; onClose(): v
   const queue = useRef(Promise.resolve())
   const lastText = useRef<string | null>(null)
   const [layers, setLayers] = useState<{ list: Layer[]; active: string }>({ list: layersOf({}), active: '' })
-  const [showLayers, setShowLayers] = useState(false)
+  const [side, setSide] = useState<'capas' | 'audio' | null>(null)
+  const recorder = useRef<Recorder | null>(null)
+  const player = useRef<Player>(null as unknown as Player)
+  player.current ??= new Player(() => {
+    const pl = player.current
+    engine.current?.setReplay(pl.playing ? { rec: pl.id, ms: pl.ms } : null)
+    rerender()
+  })
   const [reading, setReading] = useState(0)
 
   const rerender = () => tick((n) => n + 1)
@@ -349,6 +364,7 @@ export function Editor({ notebook, onClose }: { notebook: Notebook; onClose(): v
     return () => {
       alive = false
       clearTimeout(pause.current)
+      player.current.close()
       document.removeEventListener('visibilitychange', hide)
       window.removeEventListener('pagehide', hide)
       window.removeEventListener('popstate', back)
@@ -360,6 +376,7 @@ export function Editor({ notebook, onClose }: { notebook: Notebook; onClose(): v
 
   const leave = async () => {
     closeText()
+    await stopRecording()
     await flush()
     onClose()
   }
@@ -440,6 +457,73 @@ export function Editor({ notebook, onClose }: { notebook: Notebook; onClose(): v
     setPanel('papel')
   }
 
+  // ---------- audio ----------
+
+  const saveRecordings = (f: (l: Recording[]) => Recording[]) => {
+    nb.current = { ...nb.current, recordings: f(nb.current.recordings ?? []), updated: Date.now() }
+    rerender()
+    return putNotebook(nb.current)
+  }
+
+  const record = async () => {
+    player.current.close()
+    engine.current?.setReplay(null)
+    let id = ''
+    const r = await Recorder.open(
+      (ms) => void saveRecordings((l) => l.some((x) => x.id === id)
+        ? l.map((x) => (x.id === id ? { ...x, ms } : x))
+        : [...l, { id, ms, name: `Grabación ${l.length + 1}`, created: Date.now() }]),
+      () => void stopRecording(),
+    )
+    if (typeof r === 'string') return toast(MIC_FAIL[r])
+    if (!engine.current) return void r.stop()
+    id = r.id
+    recorder.current = r
+    engine.current.stamp = () => ({ rec: r.id, at: r.ms })
+    rerender()
+  }
+
+  const stopRecording = async () => {
+    const r = recorder.current
+    if (!r) return
+    recorder.current = null
+    if (engine.current) engine.current.stamp = null
+    rerender()
+    try {
+      await r.stop()
+    } catch {
+      toast('No hay espacio para guardar la grabación')
+    }
+  }
+
+  const listen = async (id: string, from?: number) => {
+    const pl = player.current
+    if (from === undefined && pl.id === id && pl.playing) return pl.pause()
+    if (!(await pl.open(id))) return toast('No se pudo abrir esa grabación')
+    if (from !== undefined) pl.seek(from)
+    await pl.play()
+    rerender()
+  }
+
+  const deleteRecording = async (r: Recording) => {
+    player.current.close()
+    engine.current?.setReplay(null)
+    await saveRecordings((l) => l.filter((x) => x.id !== r.id))
+    const t = setTimeout(() => void deleteAsset(r.id), 8000)
+    toast('Grabación eliminada', 'Deshacer', () => {
+      clearTimeout(t)
+      if (engine.current) void saveRecordings((l) => [...l, r].sort((a, b) => a.created - b.created))
+      else void putNotebook({ ...nb.current, recordings: [...(nb.current.recordings ?? []), r] })
+    })
+  }
+
+  const isRecording = !!recorder.current
+  useEffect(() => {
+    if (!isRecording) return
+    const t = setInterval(rerender, 1000)
+    return () => clearInterval(t)
+  }, [isRecording])
+
   const exportAs = async (kind: 'png' | 'pdf', share: boolean) => {
     setPanel(null)
     closeText()
@@ -466,6 +550,10 @@ export function Editor({ notebook, onClose }: { notebook: Notebook; onClose(): v
   const v = engine.current?.view
   const total = pages.current.length
   const en = () => engine.current!
+  const picked = sel ? en().selection() : []
+  const known = new Set((nb.current.recordings ?? []).map((r) => r.id))
+  const heard = picked.find((e) => e.rec && known.has(e.rec))
+  const barW = (6 + (heard && !isRecording ? 1 : 0) + (picked.some(isWriting) ? 2 : 0)) * 44
 
   return (
     <div class="editor">
@@ -480,9 +568,12 @@ export function Editor({ notebook, onClose }: { notebook: Notebook; onClose(): v
         </div>
         <div class="group end">
           <Btn icon="letra" label="Letra a texto" class={reading ? 'reading' : ''} on={prefs.toText} onClick={toggleToText} />
+          {isRecording
+            ? <button type="button" class="btn live-pill" aria-label="Grabando. Ver audio" onClick={() => setSide('audio')}><i />{clock(recorder.current!.ms)}</button>
+            : <Btn icon="micro" label="Audio" class="wide-only" on={side === 'audio'} onClick={() => setSide(side === 'audio' ? null : 'audio')} />}
           <Btn icon="sticker" label="Stickers" on={panel === 'stickers'} onClick={() => setPanel(panel === 'stickers' ? null : 'stickers')} />
           <Btn icon="imagen" label="Agregar imagen" onClick={addPhoto} />
-          <Btn icon="capas" label="Capas" class="wide-only" on={showLayers} onClick={() => setShowLayers(!showLayers)} />
+          <Btn icon="capas" label="Capas" class="wide-only" on={side === 'capas'} onClick={() => setSide(side === 'capas' ? null : 'capas')} />
           <Btn icon="papel" label="Cambiar papel" class="wide-only" onClick={changePaper} />
           <Btn icon="compartir" label="Exportar" onClick={() => setPanel('exportar')} />
           <div class="anchor">
@@ -490,7 +581,8 @@ export function Editor({ notebook, onClose }: { notebook: Notebook; onClose(): v
             {menu && (
               <Menu class="right" onClose={() => setMenu(false)} items={[
                 { icon: 'papel', label: 'Cambiar papel', run: changePaper },
-                { icon: 'capas', label: 'Capas', run: () => setShowLayers(true) },
+                { icon: 'capas', label: 'Capas', run: () => setSide('capas') },
+                { icon: 'micro', label: 'Audio', run: () => setSide('audio') },
                 { icon: 'pdf', label: 'Agregar un PDF', run: addPdf },
                 { icon: 'letra', label: 'Ajustes de letra a texto', run: () => setPanel('letra') },
                 { icon: 'pantalla', label: 'Pantalla completa', run: fullscreen },
@@ -519,9 +611,13 @@ export function Editor({ notebook, onClose }: { notebook: Notebook; onClose(): v
       )}
 
       {sel && !text && (
-        <div class="sel-bar" style={{ left: `clamp(8px, ${(sel.rect.x0 + sel.rect.x1) / 2}px - 150px, calc(100% - 308px))`, top: `${Math.max(64, sel.rect.y0 - 2)}px` }}>
+        <div class="sel-bar" style={{ left: `clamp(8px, ${(sel.rect.x0 + sel.rect.x1) / 2}px - ${barW / 2}px, calc(100% - ${barW + 8}px))`, top: `${Math.max(64, sel.rect.y0 - 2)}px` }}>
           <Btn icon="duplicar" label="Duplicar" onClick={() => en().duplicateSelection()} />
-          {en().selection().some(isWriting) && (
+          {heard && !isRecording && (
+            <Btn icon="tocar" fill label="Escuchar desde aquí" onClick={() => { setSide('audio'); void listen(heard.rec!, Math.max(0, heard.at! - 3000)) }} />
+          )}
+          {picked.some(isWriting) && <Btn icon="derecho" label="Enderezar letra" onClick={() => en().updateSelection(straighten(en().selection().filter(isWriting)))} />}
+          {picked.some(isWriting) && (
             <Btn icon="letra" label="Convertir en texto" class={reading ? 'reading' : ''} onClick={() => convert(en().selection().filter(isWriting), false)} />
           )}
           <label class="btn" title="Cambiar color"><i class="rainbow" /><input id="sel-color" type="color" aria-label="Cambiar color" onChange={(e) => en().recolorSelection(e.currentTarget.value)} /></label>
@@ -532,8 +628,14 @@ export function Editor({ notebook, onClose }: { notebook: Notebook; onClose(): v
         </div>
       )}
 
-      {showLayers && ready && layers.active && (
-        <div class={drawing ? 'quiet' : ''}><LayersPanel engine={en()} layers={layers.list} active={layers.active} onClose={() => setShowLayers(false)} /></div>
+      {side && ready && layers.active && (
+        <div class={drawing ? 'quiet' : ''}>{side === 'capas'
+          ? <LayersPanel engine={en()} layers={layers.list} active={layers.active} onClose={() => setSide(null)} />
+          : <AudioPanel
+              list={(nb.current.recordings ?? []).filter((r) => r.id !== recorder.current?.id)} player={player.current} recording={recorder.current?.ms ?? null}
+              onRecord={() => void record()} onStop={() => void stopRecording()} onPlay={(r) => void listen(r.id)} onDelete={(r) => void deleteRecording(r)}
+              onRename={(r, name) => void saveRecordings((l) => l.map((x) => (x.id === r.id ? { ...x, name } : x)))} onClose={() => setSide(null)}
+            />}</div>
       )}
 
       {ready && (

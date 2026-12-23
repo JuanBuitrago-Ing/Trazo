@@ -134,6 +134,8 @@ export interface DrawOptions {
   paper?: boolean
   skip?: Set<string>
   images?: Images
+  /** Lo que aún no se había escrito en ese momento de la grabación se ve tenue. */
+  later?: (el: El) => boolean
 }
 
 let sheet: HTMLCanvasElement | null = null
@@ -167,14 +169,9 @@ export function drawPage(ctx: CanvasRenderingContext2D, page: Page, els: El[], o
     }
     c.restore()
   }
-  for (const layer of o.layers ?? layersOf(page)) {
-    if (!layer.visible) continue
-    const list = inLayer(els, layer.id)
-    if (!list.length) continue
-    if (layer.opacity >= 1) {
-      paint(ctx, list)
-      continue
-    }
+  const faded = (list: El[], opacity: number) => {
+    if (!list.length) return
+    if (opacity >= 1) return paint(ctx, list)
     // La capa se dibuja aparte para que lo que se cruza no se vea doble.
     sheet ??= document.createElement('canvas')
     sheet.width = ctx.canvas.width
@@ -184,9 +181,19 @@ export function drawPage(ctx: CanvasRenderingContext2D, page: Page, els: El[], o
     paint(sctx, list)
     ctx.save()
     ctx.setTransform(1, 0, 0, 1, 0, 0)
-    ctx.globalAlpha = layer.opacity
+    ctx.globalAlpha = opacity
     ctx.drawImage(sheet, 0, 0)
     ctx.restore()
+  }
+  for (const layer of o.layers ?? layersOf(page)) {
+    if (!layer.visible) continue
+    const list = inLayer(els, layer.id)
+    if (!o.later) {
+      faded(list, layer.opacity)
+      continue
+    }
+    faded(list.filter((e) => o.later!(e)), layer.opacity * 0.2)
+    faded(list.filter((e) => !o.later!(e)), layer.opacity)
   }
 }
 

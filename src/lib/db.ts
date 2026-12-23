@@ -53,6 +53,7 @@ export async function getAsset(id: string) {
   const a = await get<Asset>('assets', id)
   return a && new Blob([a.data], { type: a.type })
 }
+export const deleteAsset = (id: string) => del('assets', id)
 export const putAsset = async (id: string, blob: Blob) =>
   put('assets', id, { type: blob.type, data: await blob.arrayBuffer() } satisfies Asset)
 
@@ -68,12 +69,13 @@ export function assetsOf(p: Page): string[] {
 
 /** Borra el cuaderno, sus páginas y las imágenes que nadie más usa. */
 export async function destroyNotebook(n: Notebook) {
-  const used = new Set<string>()
+  const used = new Set<string>((n.recordings ?? []).map((r) => r.id))
   for (const p of await getPages(n)) for (const id of assetsOf(p)) used.add(id)
   await del('notebooks', n.id)
   await Promise.all(n.pages.map(deletePage))
   if (!used.size) return
   for (const other of await listNotebooks()) {
+    for (const r of other.recordings ?? []) used.delete(r.id)
     for (const p of await getPages(other)) for (const id of assetsOf(p)) used.delete(id)
   }
   await Promise.all([...used].map((id) => del('assets', id)))

@@ -93,6 +93,9 @@ export class Engine {
   private space = false
   private ro: ResizeObserver
   private stop: (() => void)[] = []
+  /** Momento de la grabación en curso, para unirlo a lo que se escribe. */
+  stamp: (() => { rec: string; at: number }) | null = null
+  private replay: { rec: string; ms: number; done: number } | null = null
   /** Franja inferior que tapa la bandeja de herramientas. */
   inset = 96
 
@@ -157,6 +160,14 @@ export class Engine {
   setPaper(page: Page) {
     this.page = page
     this.redraw()
+  }
+
+  /** Muestra la hoja como estaba en ese momento de la grabación. */
+  setReplay(at: { rec: string; ms: number } | null) {
+    const done = at ? this.els.filter((e) => e.rec === at.rec && e.at! <= at.ms).length : 0
+    const same = at?.rec === this.replay?.rec && done === this.replay?.done
+    this.replay = at && { ...at, done }
+    if (!same) this.redraw()
   }
 
   setState(s: ToolState) {
@@ -330,15 +341,17 @@ export class Engine {
     const skip = this.move ? new Set([...this.hidden, ...this.selected]) : this.hidden
     const view = { x0, y0, x1, y1 }
     const scale = this.view.s * this.dpr
+    const { replay } = this
+    const later = replay ? (e: El) => e.rec === replay.rec && e.at! > replay.ms : undefined
     const above = this.above()
     this.split = above.length > 0
-    drawPage(ctx, this.page, this.els, { view, scale, skip, layers: this.layers.slice(0, this.layers.length - above.length) })
+    drawPage(ctx, this.page, this.els, { view, scale, skip, later, layers: this.layers.slice(0, this.layers.length - above.length) })
     this.top.style.display = this.split ? '' : 'none'
     if (this.split) {
       this.tctx.setTransform(1, 0, 0, 1, 0, 0)
       this.tctx.clearRect(0, 0, this.top.width, this.top.height)
       this.toView(this.tctx)
-      drawPage(this.tctx, this.page, this.els, { view, scale, skip, layers: above, paper: false })
+      drawPage(this.tctx, this.page, this.els, { view, scale, skip, later, layers: above, paper: false })
     }
     this.base.style.transform = this.top.style.transform = ''
     this.drawn = { ...this.view }
@@ -480,6 +493,13 @@ export class Engine {
     this.select(copies.map((e) => e.id))
   }
 
+  /** Cambia los elementos elegidos por otros con el mismo id. */
+  updateSelection(next: El[]) {
+    const by = new Map(next.map((e) => [e.id, e]))
+    this.commit(this.els.map((e) => by.get(e.id) ?? e))
+    this.emitSelection()
+  }
+
   recolorSelection(c: string) {
     this.commit(this.els.map((e) => (this.selected.has(e.id) && e.t !== 'imagen' ? { ...e, c } : e)))
   }
@@ -585,7 +605,7 @@ export class Engine {
     if (!el.text.trim()) {
       if (has) this.commit(this.els.filter((e) => e.id !== el.id))
       else this.redraw()
-    } else this.commit(has ? this.els.map((e) => (e.id === el.id ? el : e)) : [...this.els, { ...el, l: this.active }])
+    } else this.commit(has ? this.els.map((e) => (e.id === el.id ? el : e)) : [...this.els, { ...el, l: this.active, ...this.stamp?.() }])
   }
 
   /** Hay un trazo o arrastre en curso. */
@@ -599,13 +619,13 @@ export class Engine {
   /** Cambia la letra a mano por texto en un solo paso de deshacer. */
   replace(ids: Set<string>, el: El) {
     const at = this.els.reduce((last, e, i) => (ids.has(e.id) ? i : last), -1)
-    this.commit(this.els.flatMap((e, i) => (i === at ? [{ ...el, l: e.l }] : ids.has(e.id) || e.id === el.id ? [] : [e])))
+    this.commit(this.els.flatMap((e, i) => (i === at ? [{ ...el, l: e.l, rec: el.rec ?? e.rec, at: el.at ?? e.at }] : ids.has(e.id) || e.id === el.id ? [] : [e])))
     for (const id of ids) this.selected.delete(id)
     this.emitSelection()
   }
 
   add(el: El) {
-    this.commit([...this.els, { ...el, l: this.active }])
+    this.commit([...this.els, { ...el, l: this.active, ...this.stamp?.() }])
   }
 
   // ---------- entrada ----------
@@ -957,6 +977,7 @@ export class Engine {
 
   /** Agrega un elemento pintándolo encima, sin redibujar toda la página. */
   private append(el: El) {
+    if (this.stamp) el = { ...el, ...this.stamp() }
     const clean = !this.dirtyBase && !this.base.style.transform && this.current().opacity === 1 && (this.split || !this.covered())
     this.commit([...this.els, el])
     if (!clean) return

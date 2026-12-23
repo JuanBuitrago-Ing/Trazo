@@ -3,8 +3,13 @@ export type Tool = InkTool | 'goma' | 'lazo' | 'formas' | 'texto'
 export type ShapeKind = 'linea' | 'flecha' | 'rect' | 'elipse' | 'triangulo'
 export type TextFont = 'normal' | 'cursiva' | 'mono'
 
-/** `l` es la capa; si falta, es la primera. */
-export interface InLayer { l?: string }
+/**
+ * `l` es la capa; si falta, es la primera. `rec` y `at` dicen en qué grabación
+ * y en qué milisegundo se hizo.
+ */
+export interface InLayer { l?: string; rec?: string; at?: number }
+
+export interface Recording { id: string; name: string; ms: number; created: number }
 
 export interface Layer {
   id: string
@@ -95,6 +100,7 @@ export interface Notebook {
   created: number
   updated: number
   trashed?: number
+  recordings?: Recording[]
 }
 
 export const PAGE_SIZES: Record<PageSize, { w: number; h: number; name: string }> = {
