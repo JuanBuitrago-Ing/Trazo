@@ -13,9 +13,11 @@ export function NotebookForm({ initial, editing, onClose, onSave }: { initial: D
   const [d, set] = useState(initial)
   const up = (p: Partial<Draft>) => set((x) => ({ ...x, ...p }))
   const size = PAGE_SIZES[d.size]
+  // El botón no depende de enviar el formulario: un marco aislado, como la vista previa, no lo permite.
+  const done = () => onSave({ ...d, title: d.title.trim() || 'Sin título' })
   return (
     <Sheet title={editing ? 'Personalizar cuaderno' : 'Nuevo cuaderno'} onClose={onClose} wide>
-      <form class="nb-form" onSubmit={(e) => { e.preventDefault(); onSave({ ...d, title: d.title.trim() || 'Sin título' }) }}>
+      <form class="nb-form" onSubmit={(e) => { e.preventDefault(); done() }}>
         <div class="nb-preview">
           <Cover pattern={d.pattern} color={d.color} title={d.title} />
           {PLACES[d.pattern] && <p><b>{PLACES[d.pattern].name}</b>{PLACES[d.pattern].region}</p>}
@@ -69,7 +71,7 @@ export function NotebookForm({ initial, editing, onClose, onSave }: { initial: D
             </>
           )}
         </div>
-        <footer><button type="submit" class="primary">{editing ? 'Guardar cambios' : 'Crear cuaderno'}</button></footer>
+        <footer><button type="button" class="primary" onClick={done}>{editing ? 'Guardar cambios' : 'Crear cuaderno'}</button></footer>
       </form>
     </Sheet>
   )
