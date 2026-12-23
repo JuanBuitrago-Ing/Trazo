@@ -245,7 +245,9 @@ export function Editor({ notebook, onClose }: { notebook: Notebook; onClose(): v
     window.addEventListener('pagehide', hide)
     const back = () => void leave()
     window.addEventListener('popstate', back)
-    history.pushState({ trazo: 1 }, '')
+    try {
+      history.pushState({ trazo: 1 }, '')
+    } catch { /* marco aislado: el botón de volver funciona igual */ }
     return () => {
       alive = false
       document.removeEventListener('visibilitychange', hide)

@@ -9,13 +9,14 @@ export let persistent = true
 let db: Promise<IDBPDatabase | null> | undefined
 
 function open() {
-  return (db ??= openDB('trazo', 1, {
+  // Dentro de `then`: sin permiso, algunos navegadores fallan al llamarlo y no en la promesa.
+  return (db ??= Promise.resolve().then(() => openDB('trazo', 1, {
     upgrade(d) {
       d.createObjectStore('notebooks')
       d.createObjectStore('pages')
       d.createObjectStore('assets')
     },
-  }).catch(() => {
+  })).catch(() => {
     persistent = false
     return null
   }))
