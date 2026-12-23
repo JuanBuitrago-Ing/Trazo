@@ -1,6 +1,6 @@
-import type { El, Notebook, Page } from '../types'
+import type { Card, El, Notebook, Page, Side } from '../types'
 import { PAGE_SIZES, uid } from '../types'
-import { assetsOf, getAsset, getPages, putAsset, putNotebook, putPage } from './db'
+import { assetsOf, cardAssets, getAsset, getCards, getPages, putAsset, putCards, putNotebook, putPage } from './db'
 
 type Draft = Pick<Notebook, 'title' | 'pattern' | 'color' | 'template' | 'paper' | 'size'>
 
@@ -23,6 +23,7 @@ export async function duplicateNotebook(n: Notebook): Promise<Notebook> {
   await Promise.all(pages.map(putPage))
   const now = Date.now()
   const copy: Notebook = { ...n, id: uid(), title: `${n.title} (copia)`, pages: pages.map((p) => p.id), fav: false, created: now, updated: now }
+  await putCards(copy.id, (await getCards(n.id)).map((c) => ({ ...c, id: uid(), step: 0, due: 0 })))
   await putNotebook(copy)
   return copy
 }
@@ -38,7 +39,7 @@ export async function notebookFromPages(title: string, d: Omit<Draft, 'title'>, 
 interface Backup {
   app: 'trazo'
   version: 1
-  notebooks: { info: Notebook; pages: Page[] }[]
+  notebooks: { info: Notebook; pages: Page[]; cards?: Card[] }[]
   assets: Record<string, string>
 }
 
@@ -64,8 +65,9 @@ export async function exportBackup(list: Notebook[]): Promise<Blob> {
   const out: Backup = { app: 'trazo', version: 1, notebooks: [], assets: {} }
   for (const info of list) {
     const pages = await getPages(info)
-    out.notebooks.push({ info, pages })
-    for (const id of [...(info.recordings ?? []).map((r) => r.id), ...pages.flatMap(assetsOf)]) {
+    const cards = await getCards(info.id)
+    out.notebooks.push({ info, pages, ...(cards.length ? { cards } : {}) })
+    for (const id of [...(info.recordings ?? []).map((r) => r.id), ...pages.flatMap(assetsOf), ...cardAssets(cards)]) {
       if (out.assets[id]) continue
       const blob = await getAsset(id)
       if (blob) out.assets[id] = await toDataUrl(blob)
@@ -74,6 +76,8 @@ export async function exportBackup(list: Notebook[]): Promise<Blob> {
   return new Blob([JSON.stringify(out)], { type: 'application/json' })
 }
 
+const isSide = (s: Side) => !!s && (Array.isArray(s.els) || typeof s.text === 'string')
+const isCard = (c: Card) => c && isSide(c.q) && isSide(c.a)
 const isPage = (p: Page) => p && typeof p.id === 'string' && p.w > 0 && p.h > 0 && Array.isArray(p.els)
 
 /** Agrega los cuadernos de una copia. Nunca reemplaza los que ya existen. */
@@ -90,17 +94,23 @@ export async function importBackup(file: Blob): Promise<number> {
     ids.set(old, id)
     await putAsset(id, fromDataUrl(url))
   }
-  for (const { info, pages } of data.notebooks) {
+  const renew = (e: El) => {
+    const own = ownImage(e)
+    const rec = e.rec && ids.get(e.rec)
+    return { ...e, ...(own ? { src: ids.get(own) ?? own } : {}), ...(rec ? { rec } : {}) } as El
+  }
+  const side = (s: Side): Side => (s.els ? { els: s.els.map(renew) } : { text: s.text })
+  for (const { info, pages, cards } of data.notebooks) {
+    const id = uid()
     const fresh = pages.map((p) => ({
       ...p, id: uid(), ...(p.bg ? { bg: ids.get(p.bg) ?? p.bg } : {}),
-      els: p.els.map((e) => {
-        const own = ownImage(e)
-        const rec = e.rec && ids.get(e.rec)
-        return { ...e, ...(own ? { src: ids.get(own) ?? own } : {}), ...(rec ? { rec } : {}) } as El
-      }),
+      els: p.els.map(renew),
     }))
     await Promise.all(fresh.map(putPage))
-    await putNotebook({ ...info, id: uid(), pages: fresh.map((p) => p.id), last: 0, trashed: undefined,
+    if (Array.isArray(cards)) {
+      await putCards(id, cards.filter(isCard).map((c) => ({ id: uid(), q: side(c.q), a: side(c.a), step: c.step || 0, due: c.due || 0, created: c.created || 0 })))
+    }
+    await putNotebook({ ...info, id, pages: fresh.map((p) => p.id), last: 0, trashed: undefined,
       ...(info.recordings ? { recordings: info.recordings.flatMap((r) => (ids.has(r.id) ? [{ ...r, id: ids.get(r.id)! }] : [])) } : {}),
     })
   }

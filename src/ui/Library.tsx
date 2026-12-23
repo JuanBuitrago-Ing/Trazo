@@ -1,13 +1,15 @@
 import { useEffect, useState } from 'preact/hooks'
-import type { Notebook } from '../types'
-import { destroyNotebook, listNotebooks, persistent, putNotebook } from '../lib/db'
+import type { Card, Notebook } from '../types'
+import { destroyNotebook, getCards, listNotebooks, persistent, putCards, putNotebook } from '../lib/db'
 import { backupName, deliver } from '../lib/export'
 import { importPdf, PdfError } from '../lib/pdf'
 import { createNotebook, duplicateNotebook, exportBackup, importBackup, notebookFromPages } from '../lib/library'
+import { isDue } from '../lib/study'
 import { Cover, COVER_COLORS, PATTERNS } from './covers'
 import { Icon } from './icons'
 import { NotebookForm, type Draft } from './NotebookForm'
 import { Btn, Menu, pickFile, Sheet, toast, type MenuItem } from './shared'
+import { Study } from './Study'
 
 type View = 'todos' | 'favoritos' | 'papelera'
 const VIEWS: Record<View, string> = { todos: 'Todos', favoritos: 'Favoritos', papelera: 'Papelera' }
@@ -40,7 +42,24 @@ export function Library({ onOpen }: { onOpen(n: Notebook): void }) {
   const [busy, setBusy] = useState('')
   const [erase, setErase] = useState<Notebook | null>(null)
 
-  const refresh = async () => setList((await listNotebooks()).sort((a, b) => b.updated - a.updated))
+  /** Tarjetas de cada cuaderno que no está en la papelera. */
+  const [decks, setDecks] = useState(new Map<string, Card[]>())
+  const [study, setStudy] = useState<{ title: string; cards: Card[] } | null>(null)
+
+  const refresh = async () => {
+    const all = (await listNotebooks()).sort((a, b) => b.updated - a.updated)
+    const found = await Promise.all(all.filter((n) => !n.trashed).map(async (n) => [n.id, await getCards(n.id)] as const))
+    setDecks(new Map(found.filter(([, c]) => c.length)))
+    setList(all)
+  }
+  const regrade = async (c: Card) => {
+    for (const [id, l] of decks) {
+      if (!l.some((x) => x.id === c.id)) continue
+      const next = l.map((x) => (x.id === c.id ? c : x))
+      decks.set(id, next)
+      await putCards(id, next)
+    }
+  }
   useEffect(() => void refresh(), [])
 
   const update = async (n: Notebook) => {
@@ -91,6 +110,7 @@ export function Library({ onOpen }: { onOpen(n: Notebook): void }) {
       { icon: 'basura', label: 'Borrar para siempre', danger: true, run: () => setErase(n) },
     ]
     : [
+      ...(decks.has(n.id) ? [{ icon: 'tarjetas', label: 'Estudiar', run: () => setStudy({ title: n.title, cards: decks.get(n.id)! }) }] : []),
       { icon: 'editar', label: 'Personalizar', run: () => setForm({ draft: n, edit: n }) },
       { icon: 'estrella', label: n.fav ? 'Quitar de favoritos' : 'Marcar como favorito', run: () => update({ ...n, fav: !n.fav }) },
       { icon: 'duplicar', label: 'Duplicar', run: async () => { await duplicateNotebook(n); await refresh() } },
@@ -106,6 +126,8 @@ export function Library({ onOpen }: { onOpen(n: Notebook): void }) {
 
   const shown = (list ?? []).filter((n) =>
     (view === 'papelera' ? n.trashed : !n.trashed && (view === 'todos' || n.fav)) && plain(n.title).includes(plain(q)))
+  const deckCards = [...decks.values()].flat()
+  const due = deckCards.filter((c) => isDue(c))
   const live = (list ?? []).filter((n) => !n.trashed)
 
   return (
@@ -136,6 +158,7 @@ export function Library({ onOpen }: { onOpen(n: Notebook): void }) {
             <button type="button" role="tab" aria-selected={view === v} key={v} onClick={() => setView(v)}>{VIEWS[v]}</button>
           ))}
         </div>
+        {!!due.length && <Btn icon="tarjetas" label={due.length === 1 ? 'Repasar 1 tarjeta' : `Repasar ${due.length} tarjetas`} text class="soft due" onClick={() => setStudy({ title: 'Todos los cuadernos', cards: deckCards })} />}
         <label class="search">
           <Icon n="buscar" />
           <input id="buscar" type="search" placeholder="Buscar cuaderno" aria-label="Buscar cuaderno" value={q} onInput={(e) => setQ(e.currentTarget.value)} />
@@ -179,6 +202,7 @@ export function Library({ onOpen }: { onOpen(n: Notebook): void }) {
           }}
         />
       )}
+      {study && <Study title={study.title} cards={study.cards} mode="repaso" onGrade={(c) => void regrade(c)} onClose={() => { setStudy(null); void refresh() }} />}
       {busy && <div class="busy" role="status">{busy}</div>}
       {erase && (
         <Sheet title="Borrar para siempre" onClose={() => setErase(null)}>

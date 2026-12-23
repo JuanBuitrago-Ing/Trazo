@@ -13,6 +13,7 @@ Cuadernos para escribir a mano y dibujar en tablet, celular o computador. Sin cu
 - **Hoja infinita:** para mapas mentales y dibujos sin borde.
 - **Audio:** graba mientras escribes. Al escuchar, lo que aún no habías escrito se ve tenue, y desde el lazo puedes saltar al momento en que anotaste algo.
 - **Enderezar letra:** encierra tus renglones con el lazo y quedan rectos y parejos.
+- **Estudio:** encierra una pregunta y su respuesta y tendrás una tarjeta. Las que te cuestan vuelven más seguido, y con tres o más puedes hacer un quiz.
 - **Cuadernos:** portadas y colores para elegir, diez plantillas de papel, cuatro colores de hoja y stickers.
 - **Tus archivos son tuyos:** exporta una página en PNG, un cuaderno en PDF o una copia completa para pasarla a otro dispositivo.
 

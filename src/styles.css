@@ -283,6 +283,72 @@ input[type=color] { position: absolute; inset: 0; width: 100%; height: 100%; opa
 .rate .icon { width: 20px; height: 20px; }
 .rate.del { color: var(--red); }
 
+/* ---------- estudio: fichas de cartulina ---------- */
+
+.cards p { color: var(--soft); margin: 8px 0; }
+.cards li, .cards .mini { display: block; }
+.cards ul { margin: 10px -4px 4px 0; padding: 2px 4px 2px 2px; gap: 8px; max-height: min(330px, 38vh); }
+.mini { position: relative; width: 100%; height: 72px; padding: 14px 12px 6px; border-radius: 8px; overflow: hidden; background: #fffdf5 linear-gradient(#d63a3a, #d63a3a) 0 9px / 100% 1.5px no-repeat; color: #1a2238; box-shadow: inset 0 0 0 1.5px var(--line); text-align: left; }
+.mini .face-ink { height: 100%; width: auto !important; max-width: 100%; object-fit: contain; object-position: 0 50%; }
+.mini .face-text { margin: 0; color: inherit; font-size: 15px; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.mini .btn { position: absolute; right: 2px; top: 14px; background: #fffdf5; }
+.slot { margin-bottom: 12px; }
+.slot label { display: block; font-weight: 650; margin-bottom: 4px; }
+.slot textarea { width: 100%; min-height: 72px; padding: 10px 12px; border-radius: 10px; border: 1.5px solid var(--line); background: var(--surface); resize: none; line-height: 1.4; user-select: text; -webkit-user-select: text; }
+.slot textarea:focus { border-color: var(--blue); outline: 1px solid var(--blue); }
+.slot textarea::placeholder { color: var(--soft); opacity: 1; }
+.cards footer { margin: 0 0 6px; gap: 8px; }
+.cards footer .primary, .cards footer .secondary { flex: 1; padding: 0 10px; }
+.cards .del { color: var(--red); margin-left: -8px; }
+.primary:disabled, .secondary:disabled { opacity: .4; cursor: default; }
+.study-go { display: flex; gap: 8px; margin: 4px 0; }
+.study-go button { flex: 1; padding: 0 12px; }
+
+.study { position: fixed; inset: 0; z-index: 52; background: var(--desk); color: var(--ink); display: flex; flex-direction: column; padding: max(10px, env(safe-area-inset-top)) 16px max(20px, env(safe-area-inset-bottom)); animation: fade .15s; user-select: none; -webkit-user-select: none; }
+.study > header { display: flex; align-items: center; gap: 12px; width: 100%; max-width: 860px; margin: 0 auto; font-weight: 650; font-variant-numeric: tabular-nums; }
+.study-bar { flex: 1; height: 10px; border-radius: 5px; background: var(--surface); overflow: hidden; }
+.study-bar i { display: block; height: 100%; border-radius: 5px; background: var(--blue); transition: width .3s; }
+.study-main { flex: 1; min-height: 0; display: grid; place-items: center; padding: 18px 0; perspective: 1600px; }
+.card {
+  --row: 38px;
+  display: grid; place-items: center; width: 100%; height: 100%; padding: 74px 28px 28px; overflow: hidden; border-radius: 14px; color: #1a2238;
+  background: #fffdf5 repeating-linear-gradient(transparent 0 calc(var(--row) - 1.5px), #cfdcf4 calc(var(--row) - 1.5px) var(--row)) 0 60px;
+  box-shadow: 0 1px 2px rgba(18, 30, 74, .3), 0 18px 40px -14px rgba(18, 30, 74, .5); position: relative;
+}
+.card::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 60px; background: #fffdf5; border-bottom: 2.5px solid #d63a3a; }
+.card.back::before { border-color: #2f55d4; }
+.flip { position: relative; width: min(100%, 860px, (100vh - 210px) * 1.6); aspect-ratio: 8 / 5; max-height: 100%; transform-style: preserve-3d; transition: transform .45s cubic-bezier(.3, .9, .3, 1); animation: deal .28s cubic-bezier(.2, .9, .3, 1); border-radius: 14px; }
+.flip.turned { transform: rotateY(180deg); }
+.flip .card { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.flip .back { transform: rotateY(180deg); }
+@keyframes deal { from { opacity: 0; translate: 40px 0; } }
+.face-ink { display: block; max-width: 100%; max-height: 100%; min-height: 0; object-fit: contain; position: relative; }
+.face-text { white-space: pre-wrap; overflow-wrap: anywhere; text-align: center; font-size: 34px; line-height: 38px; font-weight: 600; max-height: 100%; overflow: hidden; }
+.face-text.mid { font-size: 26px; }
+.face-text.long { font-size: 18px; line-height: 1.35; font-weight: 500; overflow-y: auto; }
+.study > footer { display: flex; gap: 10px; width: 100%; max-width: 560px; min-height: 56px; margin: 0 auto; }
+.study > footer button { flex: 1; min-height: 56px; border-radius: 14px; font-weight: 650; padding: 0 8px; }
+.study > footer .primary { flex: 0 1 280px; margin: 0 auto; }
+.g-no { background: #c93232; color: #fff; }
+.g-casi { background: #ffd25e; color: #3d2c00; }
+.g-si { background: #18794f; color: #fff; }
+.study-end { margin: auto; text-align: center; max-width: 440px; width: 100%; }
+.study-end .secondary { background: var(--surface); }
+.study-end h2 { font-size: 40px; line-height: 1.15; letter-spacing: -.02em; }
+.study-end p { font-size: 18px; margin: 10px 0 26px; }
+.study-main.quiz { grid-template: minmax(0, 1fr) minmax(0, 1fr) / minmax(0, 1fr); gap: 16px; width: 100%; max-width: 860px; margin: 0 auto; }
+.options-grid { width: 100%; height: 100%; display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: minmax(0, 1fr); gap: 12px; }
+.option { position: relative; display: grid; place-items: center; padding: 12px 16px; min-width: 0; min-height: 0; overflow: hidden; border-radius: 14px; background: #fffdf5; color: #1a2238; box-shadow: 0 1px 3px rgba(18, 30, 74, .3); transition: opacity .2s; }
+.option .face-text { font-size: 20px; line-height: 1.3; }
+.option .face-text.mid { font-size: 17px; }
+.option .face-text.long { font-size: 14px; }
+.option.right { box-shadow: 0 0 0 4px #18794f; }
+.option.wrong { box-shadow: 0 0 0 4px #c93232; }
+.option.dim { opacity: .5; }
+.mark { position: absolute; top: 8px; right: 8px; width: 30px; height: 30px; padding: 4px; border-radius: 50%; color: #fff; background: #18794f; }
+.wrong .mark { background: #c93232; }
+.mark .icon { width: 22px; height: 22px; }
+
 /* Un renglón que se escribe solo mientras se lee la letra. */
 .btn.reading::after { content: ''; position: absolute; left: 10px; right: 10px; bottom: 5px; height: 3px; border-radius: 2px; background: var(--red); transform-origin: 0 50%; animation: reading 1s ease-in-out infinite; }
 @keyframes reading { 0% { transform: scaleX(0); } 70%, 100% { transform: scaleX(1); } }
@@ -310,6 +376,19 @@ input[type=color] { position: absolute; inset: 0; width: 100%; height: 100%; opa
   .tools::-webkit-scrollbar { display: none; }
   .tool-pop { max-height: calc(100vh - 170px); overflow-y: auto; }
 }
+@media (max-width: 790px) { .bar .wide-only { display: none; } }
+@media (max-height: 500px) {
+  .card { --row: 30px; padding: 34px 20px 14px; background-position: 0 24px; }
+  .card::before { height: 24px; }
+  .flip { aspect-ratio: auto; width: min(100%, 560px); height: 100%; }
+  .study-main { padding: 10px 0; }
+  .study > footer, .study > footer button { min-height: 48px; }
+  .study-main.quiz { grid-template: minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1.3fr); gap: 12px; }
+  .face-text { font-size: 26px; line-height: 30px; }
+  .option { padding: 6px 12px; }
+  .option .face-text { font-size: 16px; }
+  .option .face-text.mid, .option .face-text.long { font-size: 13px; }
+}
 @media (max-width: 600px) {
   .library { padding-left: 18px; padding-right: 18px; }
   .shelf { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 18px; }
@@ -322,12 +401,16 @@ input[type=color] { position: absolute; inset: 0; width: 100%; height: 100%; opa
   .veil { align-items: flex-end; padding: 0; padding-top: 32px; }
   .sheet { border-radius: 22px 22px 0 0; max-width: none; padding: 12px 18px 20px; }
   .nb-form { grid-template-columns: minmax(0, 1fr); }
+  .flip { aspect-ratio: 4 / 5; width: min(100%, (100vh - 190px) * .8); }
+  .card { padding: 72px 18px 18px; }
+  .face-text { font-size: 28px; }
+  .due { flex: 1 1 100%; }
+  .due .icon { display: block !important; }
   .nb-preview { width: 128px; margin: 0 auto 18px; position: static; }
   .nb-preview .label span { font-size: 13px; }
   .nb-form footer { bottom: -20px; margin: 10px -18px -20px; padding: 12px 18px; }
   .nb-form .primary { width: 100%; }
   .bar { grid-template-columns: minmax(0, 1fr) auto auto; padding: 0 2px; }
-  .bar .wide-only { display: none; }
   .bar .live-pill { padding: 0 4px; gap: 5px; }
   .bar .live-pill ~ [aria-label='Stickers'] { display: none; }
   .bar .btn { min-width: 40px; }

@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
-import type { El, Layer, Notebook, Page, Recording, Stroke, TextEl, TextFont, Tool } from '../types'
+import type { Card, El, Layer, Notebook, Page, Recording, Stroke, TextEl, TextFont, Tool } from '../types'
 import { uid } from '../types'
 import { clock, Player, Recorder, type MicFail } from '../lib/audio'
-import { deleteAsset, deletePage, getPages, putNotebook, putPage } from '../lib/db'
+import { deleteAsset, deletePage, getCards, getPages, putCards, putNotebook, putPage } from '../lib/db'
 import { FONTS, inkOn, pageToCanvas, textHeight } from '../lib/draw'
 import { DEFAULT_COLORS, Engine, newHistory, type History, type ToolState } from '../lib/engine'
 import { deliver, notebookPdf, pagePng } from '../lib/export'
@@ -13,16 +13,19 @@ import { layersOf } from '../lib/layers'
 import { PAPERS } from '../lib/paper'
 import { importPdf } from '../lib/pdf'
 import { FAIL_TEXT, getKeys, RecognitionError, recognizeText } from '../lib/recognize'
+import { filled } from '../lib/study'
 import { straighten } from '../lib/straighten'
 import { STICKERS, stickerUrl } from '../lib/stickers'
 import { ENDLESS, pageArea } from '../lib/view'
 import { typeset } from '../lib/typeset'
 import { AudioPanel } from './AudioPanel'
+import { CardsPanel, type CardDraft } from './CardsPanel'
 import { HandToText } from './HandToText'
 import { LayersPanel } from './LayersPanel'
 import { pdfFail } from './Library'
 import { PaperPicker } from './PaperPicker'
 import { Btn, load, Menu, pickFile, save, Sheet, toast } from './shared'
+import { Study, type StudyMode } from './Study'
 import { PALETTE, SIZES, Tray } from './Tray'
 
 interface Prefs {
@@ -85,7 +88,10 @@ export function Editor({ notebook, onClose }: { notebook: Notebook; onClose(): v
   const queue = useRef(Promise.resolve())
   const lastText = useRef<string | null>(null)
   const [layers, setLayers] = useState<{ list: Layer[]; active: string }>({ list: layersOf({}), active: '' })
-  const [side, setSide] = useState<'capas' | 'audio' | null>(null)
+  const [side, setSide] = useState<'capas' | 'audio' | 'estudio' | null>(null)
+  const cards = useRef<Card[]>([])
+  const [draft, setDraft] = useState<CardDraft | null>(null)
+  const [study, setStudy] = useState<StudyMode | null>(null)
   const recorder = useRef<Recorder | null>(null)
   const player = useRef<Player>(null as unknown as Player)
   player.current ??= new Player(() => {
@@ -324,8 +330,9 @@ export function Editor({ notebook, onClose }: { notebook: Notebook; onClose(): v
   useEffect(() => {
     let alive = true
     let e: Engine | undefined
-    void getPages(nb.current).then(async (list) => {
+    void Promise.all([getPages(nb.current), getCards(nb.current.id)]).then(async ([list, saved]) => {
       if (!alive) return
+      cards.current = saved
       if (!list.length) {
         const p = blankPage(nb.current)
         await putPage(p)
@@ -384,7 +391,7 @@ export function Editor({ notebook, onClose }: { notebook: Notebook; onClose(): v
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement
-      if (t.closest('input,textarea') || !engine.current) return
+      if (t.closest('input,textarea,.study') || !engine.current) return
       const en = engine.current
       const mod = e.ctrlKey || e.metaKey
       const k = e.key.toLowerCase()
@@ -455,6 +462,43 @@ export function Editor({ notebook, onClose }: { notebook: Notebook; onClose(): v
     if (page().bg) return toast('Esta página viene de un PDF y su fondo no cambia')
     closeText()
     setPanel('papel')
+  }
+
+  // ---------- estudio ----------
+
+  const saveCards = async (f: (l: Card[]) => Card[]) => {
+    cards.current = f(cards.current)
+    if (engine.current) rerender()
+    try {
+      await putCards(nb.current.id, cards.current)
+    } catch {
+      toast('No hay espacio para guardar la tarjeta')
+    }
+  }
+
+  /** Lo encerrado pasa a ser la pregunta, y si ya hay una, la respuesta. */
+  const cardFromSelection = () => {
+    const els = engine.current!.selection().map(({ l: _l, rec: _r, at: _a, ...e }) => e as El)
+    if (!els.length) return
+    setDraft(draft && !filled(draft.q) ? { ...draft, q: { els } } : draft ? { ...draft, a: { els } } : { q: { els }, a: null })
+    setSide('estudio')
+    engine.current!.clearSelection()
+  }
+
+  const saveDraft = () => {
+    if (!draft || !filled(draft.q) || !filled(draft.a)) return
+    const { q, a, id } = draft
+    void saveCards((l) => id
+      ? l.map((c) => (c.id === id ? { ...c, q, a } : c))
+      : [...l, { id: uid(), q, a, step: 0, due: 0, created: Date.now() }])
+    setDraft(null)
+  }
+
+  const deleteCard = (c: Card) => {
+    setDraft(null)
+    const i = cards.current.indexOf(c)
+    void saveCards((l) => l.filter((x) => x.id !== c.id))
+    toast('Tarjeta eliminada', 'Deshacer', () => void saveCards((l) => [...l.slice(0, i), c, ...l.slice(i)]))
   }
 
   // ---------- audio ----------
@@ -553,7 +597,7 @@ export function Editor({ notebook, onClose }: { notebook: Notebook; onClose(): v
   const picked = sel ? en().selection() : []
   const known = new Set((nb.current.recordings ?? []).map((r) => r.id))
   const heard = picked.find((e) => e.rec && known.has(e.rec))
-  const barW = (6 + (heard && !isRecording ? 1 : 0) + (picked.some(isWriting) ? 2 : 0)) * 44
+  const barW = (7 + (heard && !isRecording ? 1 : 0) + (picked.some(isWriting) ? 2 : 0)) * 44 + (draft ? 180 : 0)
 
   return (
     <div class="editor">
@@ -574,7 +618,7 @@ export function Editor({ notebook, onClose }: { notebook: Notebook; onClose(): v
           <Btn icon="sticker" label="Stickers" on={panel === 'stickers'} onClick={() => setPanel(panel === 'stickers' ? null : 'stickers')} />
           <Btn icon="imagen" label="Agregar imagen" onClick={addPhoto} />
           <Btn icon="capas" label="Capas" class="wide-only" on={side === 'capas'} onClick={() => setSide(side === 'capas' ? null : 'capas')} />
-          <Btn icon="papel" label="Cambiar papel" class="wide-only" onClick={changePaper} />
+          <Btn icon="tarjetas" label="Estudio" class="wide-only" on={side === 'estudio'} onClick={() => setSide(side === 'estudio' ? null : 'estudio')} />
           <Btn icon="compartir" label="Exportar" onClick={() => setPanel('exportar')} />
           <div class="anchor">
             <Btn icon="puntos" label="Más opciones" onClick={() => setMenu(true)} />
@@ -582,6 +626,7 @@ export function Editor({ notebook, onClose }: { notebook: Notebook; onClose(): v
               <Menu class="right" onClose={() => setMenu(false)} items={[
                 { icon: 'papel', label: 'Cambiar papel', run: changePaper },
                 { icon: 'capas', label: 'Capas', run: () => setSide('capas') },
+                { icon: 'tarjetas', label: 'Estudio', run: () => setSide('estudio') },
                 { icon: 'micro', label: 'Audio', run: () => setSide('audio') },
                 { icon: 'pdf', label: 'Agregar un PDF', run: addPdf },
                 { icon: 'letra', label: 'Ajustes de letra a texto', run: () => setPanel('letra') },
@@ -612,6 +657,7 @@ export function Editor({ notebook, onClose }: { notebook: Notebook; onClose(): v
 
       {sel && !text && (
         <div class="sel-bar" style={{ left: `clamp(8px, ${(sel.rect.x0 + sel.rect.x1) / 2}px - ${barW / 2}px, calc(100% - ${barW + 8}px))`, top: `${Math.max(64, sel.rect.y0 - 2)}px` }}>
+          <Btn icon="tarjetas" label={!draft ? 'Hacer tarjeta' : filled(draft.q) ? 'Usar como respuesta' : 'Usar como pregunta'} class={draft ? 'solid' : ''} text={!!draft} onClick={cardFromSelection} />
           <Btn icon="duplicar" label="Duplicar" onClick={() => en().duplicateSelection()} />
           {heard && !isRecording && (
             <Btn icon="tocar" fill label="Escuchar desde aquí" onClick={() => { setSide('audio'); void listen(heard.rec!, Math.max(0, heard.at! - 3000)) }} />
@@ -631,6 +677,10 @@ export function Editor({ notebook, onClose }: { notebook: Notebook; onClose(): v
       {side && ready && layers.active && (
         <div class={drawing ? 'quiet' : ''}>{side === 'capas'
           ? <LayersPanel engine={en()} layers={layers.list} active={layers.active} onClose={() => setSide(null)} />
+          : side === 'estudio' ? <CardsPanel
+              cards={cards.current} draft={draft} onDraft={setDraft} onSave={saveDraft} onDelete={deleteCard}
+              onStudy={(m) => { closeText(); setStudy(m) }} onClose={() => setSide(null)}
+            />
           : <AudioPanel
               list={(nb.current.recordings ?? []).filter((r) => r.id !== recorder.current?.id)} player={player.current} recording={recorder.current?.ms ?? null}
               onRecord={() => void record()} onStop={() => void stopRecording()} onPlay={(r) => void listen(r.id)} onDelete={(r) => void deleteRecording(r)}
@@ -715,6 +765,7 @@ export function Editor({ notebook, onClose }: { notebook: Notebook; onClose(): v
           </ol>
         </Sheet>
       )}
+      {study && <Study title={notebook.title} cards={cards.current} mode={study} onClose={() => setStudy(null)} onGrade={(c) => void saveCards((l) => l.map((x) => (x.id === c.id ? c : x)))} />}
       {busy && <div class="busy" role="status">{busy}</div>}
     </div>
   )

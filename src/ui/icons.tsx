@@ -41,6 +41,7 @@ const P: Record<string, JSX.Element> = {
   unir: <path d="M12 3v11M8 10.500l4 4 4-4M3 14l9 5.500 9-5.500" />,
   pdf: <path d="M6 3h8l4 4v14H6zM14 3v4h4M9 17v-5h1.500a1.500 1.500 0 010 3H9" />,
   letra: <path d="M3 17c2-7 5-9 6-6s-3 6-3 3 5-1 6 0M14 19l3.500-10L21 19M15.200 16h4.600M13 5h7M17.500 2.500L20 5l-2.500 2.500" />,
+  tarjetas: <path d="M7 8h13v11H7zM4 15V5h13M10.500 12h6M10.500 15h4" />,
   listo: <path d="M5 12.500l4.500 4.500L19 7" />,
 }
 

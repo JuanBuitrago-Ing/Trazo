@@ -103,6 +103,19 @@ export interface Notebook {
   recordings?: Recording[]
 }
 
+/** Un lado de una tarjeta: texto, o lo que se encerró en la hoja. */
+export interface Side { text?: string; els?: El[] }
+
+export interface Card {
+  id: string
+  q: Side
+  a: Side
+  /** Aciertos seguidos: dice cuánto falta para volver a verla. */
+  step: number
+  due: number
+  created: number
+}
+
 export const PAGE_SIZES: Record<PageSize, { w: number; h: number; name: string }> = {
   vertical: { w: 1000, h: 1414, name: 'Vertical' },
   horizontal: { w: 1414, h: 1000, name: 'Horizontal' },
