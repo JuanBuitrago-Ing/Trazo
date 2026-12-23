@@ -1,0 +1,537 @@
+import { useEffect, useRef, useState } from 'preact/hooks'
+import type { El, Notebook, Page, TextEl, TextFont, Tool } from '../types'
+import { uid } from '../types'
+import { deletePage, getPages, putNotebook, putPage } from '../lib/db'
+import { FONTS, inkOn, pageToCanvas, textHeight } from '../lib/draw'
+import { DEFAULT_COLORS, Engine, newHistory, type History, type ToolState } from '../lib/engine'
+import { deliver, notebookPdf, pagePng } from '../lib/export'
+import type { Rect } from '../lib/geometry'
+import { onImage } from '../lib/images'
+import { blankPage, storeImage } from '../lib/library'
+import { PAPERS } from '../lib/paper'
+import { STICKERS, stickerUrl } from '../lib/stickers'
+import { PaperPicker } from './PaperPicker'
+import { Btn, load, Menu, pickFile, save, Sheet, toast } from './shared'
+import { PALETTE, SIZES, Tray } from './Tray'
+
+interface Prefs {
+  tool: Tool
+  colors: Partial<Record<Tool, string>>
+  sizes: Partial<Record<Tool, number>>
+  recent: string[]
+  shape: ToolState['shape']
+  fill: boolean
+  eraserWhole: boolean
+  finger: ToolState['finger']
+  font: TextFont
+}
+const PREFS: Prefs = { tool: 'pluma', colors: {}, sizes: {}, recent: [], shape: 'rect', fill: false, eraserWhole: false, finger: 'auto', font: 'normal' }
+
+const toState = (p: Prefs): ToolState => ({
+  tool: p.tool, shape: p.shape, fill: p.fill, eraserWhole: p.eraserWhole, finger: p.finger,
+  color: p.colors[p.tool] ?? DEFAULT_COLORS[p.tool as keyof typeof DEFAULT_COLORS] ?? PALETTE[0],
+  size: p.sizes[p.tool] ?? SIZES[p.tool].list[1],
+})
+
+let clipboard: El[] = []
+
+type Panel = 'paginas' | 'papel' | 'stickers' | 'exportar' | null
+
+export function Editor({ notebook, onClose }: { notebook: Notebook; onClose(): void }) {
+  const host = useRef<HTMLDivElement>(null)
+  const engine = useRef<Engine | null>(null)
+  const nb = useRef(notebook)
+  const pages = useRef<Page[]>([])
+  const index = useRef(0)
+  const histories = useRef(new Map<string, History>())
+  const pending = useRef(new Set<Page>())
+  const timer = useRef(0)
+  const [, tick] = useState(0)
+  const [ready, setReady] = useState(false)
+  const [prefs, setPrefsRaw] = useState(() => load('herramientas', PREFS))
+  const prefsRef = useRef(prefs)
+  const [hist, setHist] = useState({ u: false, r: false })
+  const [sel, setSel] = useState<{ rect: Rect; n: number } | null>(null)
+  const [panel, setPanel] = useState<Panel>(null)
+  const [menu, setMenu] = useState(false)
+  const [drawing, setDrawing] = useState(false)
+  const [text, setText] = useState<TextEl | null>(null)
+  const textRef = useRef<TextEl | null>(null)
+  const [busy, setBusy] = useState('')
+
+  const rerender = () => tick((n) => n + 1)
+  const page = () => pages.current[index.current]
+
+  const setPrefs = (p: Partial<Prefs>) => {
+    const next = { ...prefsRef.current, ...p }
+    prefsRef.current = next
+    setPrefsRaw(next)
+    save('herramientas', next)
+    engine.current?.setState(toState(next))
+  }
+
+  // ---------- guardar ----------
+
+  const flush = async () => {
+    clearTimeout(timer.current)
+    if (!pending.current.size) return
+    const list = [...pending.current]
+    pending.current.clear()
+    nb.current = { ...nb.current, updated: Date.now() }
+    try {
+      await Promise.all([...list.map(putPage), putNotebook(nb.current)])
+    } catch {
+      toast('No hay espacio para guardar. Exporta y borra algún cuaderno.')
+    }
+  }
+
+  const touch = (p: Page) => {
+    for (const old of pending.current) if (old.id === p.id) pending.current.delete(old)
+    pending.current.add(p)
+    clearTimeout(timer.current)
+    timer.current = window.setTimeout(flush, 350)
+  }
+
+  const setPage = (p: Page) => {
+    pages.current = pages.current.map((x) => (x.id === p.id ? p : x))
+    touch(p)
+  }
+
+  // ---------- páginas ----------
+
+  const goTo = (i: number) => {
+    closeText()
+    index.current = Math.max(0, Math.min(pages.current.length - 1, i))
+    const p = page()
+    let h = histories.current.get(p.id)
+    if (!h) histories.current.set(p.id, (h = newHistory()))
+    engine.current!.load(p, h)
+    nb.current = { ...nb.current, last: index.current }
+    void putNotebook(nb.current)
+    rerender()
+  }
+
+  const savePageList = () => {
+    nb.current = { ...nb.current, pages: pages.current.map((p) => p.id), updated: Date.now() }
+    return putNotebook(nb.current)
+  }
+
+  const addPage = async (at: number, from?: Page) => {
+    closeText()
+    const cur = page()
+    const p: Page = from ? { ...from, id: uid() } : { ...blankPage(nb.current), w: cur.w, h: cur.h, template: cur.template, paper: cur.paper }
+    pages.current = [...pages.current.slice(0, at), p, ...pages.current.slice(at)]
+    await putPage(p)
+    await savePageList()
+    goTo(at)
+  }
+
+  const removePage = async (i: number) => {
+    if (pages.current.length === 1) {
+      engine.current!.clearPage()
+      toast('Página limpia', 'Deshacer', () => engine.current?.undo())
+      return
+    }
+    await flush()
+    const gone = pages.current[i]
+    pages.current = pages.current.filter((_, k) => k !== i)
+    await savePageList()
+    goTo(index.current > i || index.current >= pages.current.length ? index.current - 1 : index.current)
+    // La página sigue guardada hasta que pasa el tiempo para deshacer.
+    const t = setTimeout(() => void deletePage(gone.id), 8000)
+    toast('Página eliminada', 'Deshacer', async () => {
+      clearTimeout(t)
+      await putPage(gone)
+      pages.current = [...pages.current.slice(0, i), gone, ...pages.current.slice(i)]
+      await savePageList()
+      if (engine.current) goTo(i)
+    })
+  }
+
+  const movePage = async (i: number, d: number) => {
+    const j = i + d
+    if (j < 0 || j >= pages.current.length) return
+    const current = page().id
+    const l = [...pages.current]
+    ;[l[i], l[j]] = [l[j], l[i]]
+    pages.current = l
+    index.current = l.findIndex((p) => p.id === current)
+    nb.current = { ...nb.current, last: index.current }
+    await savePageList()
+    rerender()
+  }
+
+  const next = () => {
+    if (index.current < pages.current.length - 1) goTo(index.current + 1)
+    else if (page().els.length) void addPage(pages.current.length)
+    else toast('Esta ya es una página nueva')
+  }
+  const prev = () => index.current > 0 && goTo(index.current - 1)
+
+  // ---------- texto ----------
+
+  const changeText = (t: TextEl | null) => {
+    textRef.current = t
+    setText(t)
+  }
+
+  const openText = (at: { x: number; y: number } | { el: TextEl }) => {
+    closeText()
+    if ('el' in at) {
+      engine.current!.clearSelection()
+      engine.current!.hide(at.el.id)
+      changeText(at.el)
+      return
+    }
+    const s = toState(prefsRef.current)
+    const w = Math.max(160, Math.min(560, page().w - at.x - 24))
+    const h = s.size * FONTS[prefsRef.current.font].lead
+    const x = Math.min(at.x, page().w - w - 8)
+    changeText({ t: 'texto', id: uid(), text: '', font: prefsRef.current.font, size: s.size, c: s.color, cx: x + w / 2, cy: at.y, w, h, r: 0 })
+  }
+
+  const closeText = () => {
+    const t = textRef.current
+    if (!t) return
+    changeText(null)
+    engine.current?.putText({ ...t, text: t.text.trimEnd() })
+  }
+
+  /** Ajusta el alto dejando fija la esquina superior izquierda. */
+  const patchText = (p: Partial<TextEl>) => {
+    const t = textRef.current
+    if (!t) return
+    const n = { ...t, ...p }
+    const h = textHeight(n.text || ' ', n.font, n.size, n.w)
+    changeText({ ...n, h, cy: t.cy - t.h / 2 + h / 2 })
+  }
+
+  // ---------- montaje ----------
+
+  const handlers = useRef({ next, prev, openText })
+  handlers.current = { next, prev, openText }
+
+  useEffect(() => {
+    let alive = true
+    let e: Engine | undefined
+    void getPages(nb.current).then(async (list) => {
+      if (!alive) return
+      if (!list.length) {
+        const p = blankPage(nb.current)
+        await putPage(p)
+        list = [p]
+      }
+      pages.current = list
+      e = engine.current = new Engine(host.current!, toState(prefsRef.current), {
+        change: (els) => setPage({ ...page(), els }),
+        history: (u, r) => setHist({ u, r }),
+        selection: (rect, n) => setSel(rect ? { rect, n } : null),
+        text: (at) => handlers.current.openText(at),
+        view: () => textRef.current && rerender(),
+        swipe: (d) => (d > 0 ? handlers.current.next() : handlers.current.prev()),
+        drawing: setDrawing,
+      })
+      if (import.meta.env.DEV) (window as unknown as { __trazo: Engine }).__trazo = e
+      goTo(nb.current.last)
+      setReady(true)
+    })
+    const hide = () => {
+      if (document.visibilityState === 'hidden') {
+        closeText()
+        void flush()
+      }
+    }
+    document.addEventListener('visibilitychange', hide)
+    window.addEventListener('pagehide', hide)
+    const back = () => void leave()
+    window.addEventListener('popstate', back)
+    history.pushState({ trazo: 1 }, '')
+    return () => {
+      alive = false
+      document.removeEventListener('visibilitychange', hide)
+      window.removeEventListener('pagehide', hide)
+      window.removeEventListener('popstate', back)
+      void flush()
+      e?.destroy()
+      engine.current = null
+    }
+  }, [])
+
+  const leave = async () => {
+    closeText()
+    await flush()
+    onClose()
+  }
+
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement
+      if (t.closest('input,textarea') || !engine.current) return
+      const en = engine.current
+      const mod = e.ctrlKey || e.metaKey
+      const k = e.key.toLowerCase()
+      if (mod && k === 'z') e.shiftKey ? en.redo() : en.undo()
+      else if (mod && k === 'y') en.redo()
+      else if (mod && k === 'c' && en.selection().length) clipboard = en.selection()
+      else if (mod && k === 'x' && en.selection().length) {
+        clipboard = en.selection()
+        en.deleteSelection()
+      } else if (mod && k === 'v' && clipboard.length) pasteEls()
+      else if (mod && k === '0') en.fit(true)
+      else if (mod && (k === '+' || k === '=')) en.zoomBy(1.25)
+      else if (mod && k === '-') en.zoomBy(0.8)
+      else if (k === 'delete' || k === 'backspace') en.deleteSelection()
+      else if (k === 'escape') en.clearSelection()
+      else if (k === 'pagedown') handlers.current.next()
+      else if (k === 'pageup') handlers.current.prev()
+      else return
+      e.preventDefault()
+    }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  }, [])
+
+  const pasteEls = () => {
+    setPrefs({ tool: 'lazo' })
+    engine.current!.paste(clipboard)
+  }
+
+  // ---------- insertar y exportar ----------
+
+  const insert = (src: string, w: number, h: number) => {
+    const en = engine.current!
+    const [cx, cy] = en.center()
+    const id = uid()
+    en.add({ t: 'imagen', id, src, cx, cy, w, h, r: 0 })
+    setPrefs({ tool: 'lazo' })
+    en.select([id])
+  }
+
+  const addPhoto = () => pickFile('image/*', async (f) => {
+    try {
+      const { id, w, h } = await storeImage(f)
+      const k = Math.min(1, (page().w * 0.6) / w, (page().h * 0.5) / h)
+      insert(id, w * k, h * k)
+    } catch {
+      toast('No se pudo abrir esa imagen')
+    }
+  })
+
+  const exportAs = async (kind: 'png' | 'pdf', share: boolean) => {
+    setPanel(null)
+    closeText()
+    setBusy('Preparando…')
+    try {
+      const f = kind === 'png'
+        ? await pagePng(nb.current, page(), index.current)
+        : await notebookPdf(nb.current, pages.current, (i) => setBusy(`Página ${i} de ${pages.current.length}`))
+      const r = await deliver(f.blob, f.name, share)
+      if (r === 'descargado') toast('Guardado en tus descargas')
+    } catch {
+      toast('No se pudo exportar. Inténtalo de nuevo.')
+    }
+    setBusy('')
+  }
+
+  const fullscreen = () => {
+    if (document.fullscreenElement) void document.exitFullscreen()
+    else document.documentElement.requestFullscreen?.().catch(() => toast('Este navegador no permite pantalla completa'))
+  }
+
+  const state = toState(prefs)
+  const p = pages.current[index.current]
+  const v = engine.current?.view
+  const total = pages.current.length
+  const en = () => engine.current!
+
+  return (
+    <div class="editor">
+      <header class="bar">
+        <div class="group">
+          <Btn icon="atras" label="Volver a los cuadernos" onClick={() => (history.state?.trazo ? history.back() : void leave())} />
+          <h1>{notebook.title}</h1>
+        </div>
+        <div class="group center">
+          <Btn icon="deshacer" label="Deshacer" disabled={!hist.u} onClick={() => en().undo()} />
+          <Btn icon="rehacer" label="Rehacer" disabled={!hist.r} onClick={() => en().redo()} />
+        </div>
+        <div class="group end">
+          <Btn icon="sticker" label="Stickers" on={panel === 'stickers'} onClick={() => setPanel(panel === 'stickers' ? null : 'stickers')} />
+          <Btn icon="imagen" label="Agregar imagen" onClick={addPhoto} />
+          <Btn icon="papel" label="Cambiar papel" class="wide-only" onClick={() => { closeText(); setPanel('papel') }} />
+          <Btn icon="compartir" label="Exportar" onClick={() => setPanel('exportar')} />
+          <div class="anchor">
+            <Btn icon="puntos" label="Más opciones" onClick={() => setMenu(true)} />
+            {menu && (
+              <Menu class="right" onClose={() => setMenu(false)} items={[
+                { icon: 'papel', label: 'Cambiar papel', run: () => { closeText(); setPanel('papel') } },
+                { icon: 'pantalla', label: 'Pantalla completa', run: fullscreen },
+                { icon: 'elipse', label: 'Ver página completa', run: () => en().fit(true) },
+                {
+                  icon: 'dedo',
+                  label: { auto: 'Dedo: automático', si: 'Dedo: dibuja', no: 'Dedo: mueve la hoja' }[prefs.finger],
+                  run: () => {
+                    const f = ({ auto: 'si', si: 'no', no: 'auto' } as const)[prefs.finger]
+                    setPrefs({ finger: f })
+                    toast({ auto: 'El dedo dibuja hasta que uses un lápiz', si: 'El dedo siempre dibuja', no: 'El dedo solo mueve la hoja' }[f])
+                  },
+                },
+                ...(clipboard.length ? [{ icon: 'copiar', label: 'Pegar', run: pasteEls }] : []),
+                { icon: 'basura', label: 'Limpiar página', danger: true, run: () => { en().clearPage(); toast('Página limpia', 'Deshacer', () => engine.current?.undo()) } },
+              ]} />
+            )}
+          </div>
+        </div>
+      </header>
+
+      <div class={`stage tool-${prefs.tool}`} ref={host} />
+
+      {text && v && p && (
+        <TextBox key={text.id} t={text} view={v} dark={PAPERS[p.paper].dark} onPatch={patchText} onFont={(font) => { setPrefs({ font }); patchText({ font }) }} onDone={closeText} />
+      )}
+
+      {sel && !text && (
+        <div class="sel-bar" style={{ left: `clamp(8px, ${(sel.rect.x0 + sel.rect.x1) / 2}px - 150px, calc(100% - 308px))`, top: `${Math.max(64, sel.rect.y0 - 2)}px` }}>
+          <Btn icon="duplicar" label="Duplicar" onClick={() => en().duplicateSelection()} />
+          <label class="btn" title="Cambiar color"><i class="rainbow" /><input id="sel-color" type="color" aria-label="Cambiar color" onChange={(e) => en().recolorSelection(e.currentTarget.value)} /></label>
+          <Btn icon="frente" label="Traer al frente" onClick={() => en().orderSelection(true)} />
+          <Btn icon="fondo" label="Enviar al fondo" onClick={() => en().orderSelection(false)} />
+          <Btn icon="copiar" label="Copiar" onClick={() => { clipboard = en().selection(); toast('Copiado. Pégalo desde el menú de otra página.') }} />
+          <Btn icon="basura" label="Eliminar" onClick={() => en().deleteSelection()} />
+        </div>
+      )}
+
+      {ready && (
+        <div class={`pager ${drawing ? 'quiet' : ''}`}>
+          <Btn icon="atras" label="Página anterior" disabled={index.current === 0} onClick={prev} />
+          <button type="button" class="count" onClick={() => { closeText(); void flush(); setPanel('paginas') }} aria-label={`Página ${index.current + 1} de ${total}. Ver todas`}>{index.current + 1} / {total}</button>
+          <Btn icon={index.current === total - 1 ? 'mas' : 'adelante'} label={index.current === total - 1 ? 'Agregar página' : 'Página siguiente'} onClick={() => index.current === total - 1 ? void addPage(total) : next()} />
+        </div>
+      )}
+
+      <Tray
+        state={state} colors={{ ...DEFAULT_COLORS, ...prefs.colors }} recent={prefs.recent} quiet={drawing}
+        onTool={(tool) => { closeText(); setPrefs({ tool }) }}
+        onColor={(c) => {
+          const known = PALETTE.includes(c) || prefs.recent.includes(c)
+          setPrefs({ colors: { ...prefs.colors, [prefs.tool]: c }, recent: known ? prefs.recent : [c, ...prefs.recent].slice(0, 5) })
+          if (textRef.current) patchText({ c })
+        }}
+        onSize={(n) => {
+          setPrefs({ sizes: { ...prefs.sizes, [prefs.tool]: n } })
+          if (textRef.current) patchText({ size: n })
+        }}
+        onPatch={setPrefs}
+      />
+
+      {panel === 'stickers' && (
+        <Sheet title="Stickers" onClose={() => setPanel(null)}>
+          <div class="stickers">
+            {Object.entries(STICKERS).map(([k, s]) => (
+              <button type="button" key={k} aria-label={s.name} title={s.name} onClick={() => { setPanel(null); insert('st:' + k, s.w, s.h) }}><img src={stickerUrl(k)} alt="" /></button>
+            ))}
+          </div>
+        </Sheet>
+      )}
+      {panel === 'papel' && p && (
+        <Sheet title="Papel de esta página" onClose={() => setPanel(null)} wide>
+          <PaperPicker template={p.template} paper={p.paper} w={p.w} h={p.h} onChange={(template, paper) => {
+            const np = { ...page(), template, paper }
+            setPage(np)
+            en().setPaper(np)
+            rerender()
+          }} />
+          <footer><button type="button" class="primary" onClick={() => setPanel(null)}>Listo</button></footer>
+        </Sheet>
+      )}
+      {panel === 'exportar' && (
+        <Sheet title="Exportar" onClose={() => setPanel(null)}>
+          <div class="export">
+            <section>
+              <h3>Esta página</h3><p>Imagen PNG en alta calidad.</p>
+              <div class="two"><button type="button" class="secondary" onClick={() => exportAs('png', true)}>Compartir</button><button type="button" class="primary" onClick={() => exportAs('png', false)}>Descargar</button></div>
+            </section>
+            <section>
+              <h3>Todo el cuaderno</h3><p>PDF con {total} {total === 1 ? 'página' : 'páginas'}.</p>
+              <div class="two"><button type="button" class="secondary" onClick={() => exportAs('pdf', true)}>Compartir</button><button type="button" class="primary" onClick={() => exportAs('pdf', false)}>Descargar</button></div>
+            </section>
+          </div>
+        </Sheet>
+      )}
+      {panel === 'paginas' && (
+        <Sheet title="Páginas" onClose={() => setPanel(null)} wide>
+          <ol class="pages">
+            {pages.current.map((pg, i) => (
+              <li key={pg.id} class={i === index.current ? 'on' : ''}>
+                <button type="button" class="thumb" aria-label={`Ir a la página ${i + 1}`} onClick={() => { setPanel(null); goTo(i) }}><PageThumb page={pg} /></button>
+                <div>
+                  <Btn icon="atras" label="Mover antes" disabled={i === 0} onClick={() => movePage(i, -1)} />
+                  <span>{i + 1}</span>
+                  <Btn icon="adelante" label="Mover después" disabled={i === total - 1} onClick={() => movePage(i, 1)} />
+                  <Btn icon="duplicar" label="Duplicar página" onClick={() => addPage(i + 1, pg)} />
+                  <Btn icon="basura" label="Eliminar página" onClick={() => removePage(i)} />
+                </div>
+              </li>
+            ))}
+            <li><button type="button" class="thumb new" onClick={() => { setPanel(null); void addPage(total) }}>Agregar página</button></li>
+          </ol>
+        </Sheet>
+      )}
+      {busy && <div class="busy" role="status">{busy}</div>}
+    </div>
+  )
+}
+
+function PageThumb({ page }: { page: Page }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = ref.current!
+    let seen = false
+    const draw = () => seen && el.replaceChildren(pageToCanvas(page, 260 / Math.max(page.w, page.h)))
+    // Solo se dibujan las que se ven: un cuaderno puede tener cientos.
+    const io = new IntersectionObserver((es) => {
+      if (es.some((e) => e.isIntersecting) && !seen) {
+        seen = true
+        draw()
+      }
+    })
+    io.observe(el)
+    const off = onImage(draw)
+    return () => {
+      io.disconnect()
+      off()
+    }
+  }, [page])
+  return <div ref={ref} style={{ aspectRatio: `${page.w} / ${page.h}` }} />
+}
+
+function TextBox(p: { t: TextEl; view: Engine['view']; dark: boolean; onPatch(t: Partial<TextEl>): void; onFont(f: TextFont): void; onDone(): void }) {
+  const { t, view } = p
+  const area = useRef<HTMLTextAreaElement>(null)
+  useEffect(() => {
+    const a = area.current!
+    a.focus()
+    a.setSelectionRange(a.value.length, a.value.length)
+  }, [])
+  const left = (t.cx - t.w / 2) * view.s + view.x
+  const top = (t.cy - t.h / 2) * view.s + view.y
+  return (
+    <div class="text-layer">
+      <textarea
+        id="texto-pagina" aria-label="Texto" ref={area} value={t.text} spellcheck={false} placeholder="Escribe aquí"
+        style={{
+          left: `${left}px`, top: `${top}px`, width: `${t.w * view.s + 2}px`, height: `${t.h * view.s + 4}px`, color: inkOn(t.c, p.dark),
+          fontSize: `${t.size * view.s}px`, lineHeight: FONTS[t.font].lead, fontFamily: FONTS[t.font].css,
+        }}
+        onInput={(e) => p.onPatch({ text: e.currentTarget.value })}
+        onKeyDown={(e) => e.key === 'Escape' && p.onDone()}
+      />
+      <div class="text-bar" style={{ left: `clamp(8px, ${left}px, calc(100% - 200px))`, top: `${Math.max(4, top - 58)}px` }}>
+        {(Object.keys(FONTS) as TextFont[]).map((f) => (
+          <button type="button" key={f} aria-pressed={t.font === f} title={FONTS[f].name} aria-label={FONTS[f].name} style={{ fontFamily: FONTS[f].css }} onClick={() => p.onFont(f)}>Aa</button>
+        ))}
+        <Btn icon="listo" label="Terminar texto" class="solid" onClick={p.onDone} />
+      </div>
+    </div>
+  )
+}

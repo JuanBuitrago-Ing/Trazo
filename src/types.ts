@@ -1,0 +1,95 @@
+export type InkTool = 'pluma' | 'boligrafo' | 'lapiz' | 'pincel' | 'acuarela' | 'resaltador'
+export type Tool = InkTool | 'goma' | 'lazo' | 'formas' | 'texto'
+export type ShapeKind = 'linea' | 'flecha' | 'rect' | 'elipse' | 'triangulo'
+export type TextFont = 'normal' | 'cursiva' | 'mono'
+
+/** Trazo a mano. `p` es una lista plana: x, y, presión, x, y, presión… */
+export interface Stroke {
+  t: 'trazo'
+  id: string
+  tool: InkTool
+  c: string
+  w: number
+  p: number[]
+}
+
+/** Caja definida por su centro, para que mover, girar y escalar sea directo. */
+export interface Box {
+  cx: number
+  cy: number
+  w: number
+  h: number
+  r: number
+}
+
+export interface ShapeEl extends Box {
+  t: 'forma'
+  id: string
+  kind: ShapeKind
+  c: string
+  sw: number
+  fill: boolean
+}
+
+export interface TextEl extends Box {
+  t: 'texto'
+  id: string
+  text: string
+  font: TextFont
+  size: number
+  c: string
+}
+
+/** `src` es el id de un archivo guardado, o `st:nombre` para un sticker incluido. */
+export interface ImageEl extends Box {
+  t: 'imagen'
+  id: string
+  src: string
+}
+
+/** Los elementos son inmutables: al cambiar uno se crea otro objeto. */
+export type El = Stroke | ShapeEl | TextEl | ImageEl
+
+export type Template =
+  | 'blanco' | 'rayado' | 'cuadros' | 'puntos' | 'cornell'
+  | 'isometrico' | 'pentagrama' | 'tareas' | 'semana' | 'vinetas'
+export type PaperColor = 'blanco' | 'crema' | 'azul' | 'noche'
+export type PageSize = 'vertical' | 'horizontal' | 'panoramica' | 'cuadrada'
+
+export interface Page {
+  id: string
+  w: number
+  h: number
+  template: Template
+  paper: PaperColor
+  els: El[]
+}
+
+export interface Notebook {
+  id: string
+  title: string
+  pattern: string
+  color: string
+  template: Template
+  paper: PaperColor
+  size: PageSize
+  pages: string[]
+  last: number
+  fav: boolean
+  created: number
+  updated: number
+  trashed?: number
+}
+
+export const PAGE_SIZES: Record<PageSize, { w: number; h: number; name: string }> = {
+  vertical: { w: 1000, h: 1414, name: 'Vertical' },
+  horizontal: { w: 1414, h: 1000, name: 'Horizontal' },
+  panoramica: { w: 1600, h: 1000, name: 'Pantalla' },
+  cuadrada: { w: 1200, h: 1200, name: 'Cuadrada' },
+}
+
+export const INK_TOOLS: InkTool[] = ['pluma', 'boligrafo', 'lapiz', 'pincel', 'acuarela', 'resaltador']
+export const isInk = (t: Tool): t is InkTool => (INK_TOOLS as Tool[]).includes(t)
+
+export const uid = () =>
+  Date.now().toString(36) + Math.random().toString(36).slice(2, 10)

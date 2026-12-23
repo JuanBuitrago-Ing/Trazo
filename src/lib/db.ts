@@ -1,0 +1,73 @@
+import { openDB, type IDBPDatabase } from 'idb'
+import type { Notebook, Page } from '../types'
+
+type Store = 'notebooks' | 'pages' | 'assets'
+
+/** Si el navegador no deja guardar, todo vive en memoria y la interfaz lo avisa. */
+const memory: Record<Store, Map<string, unknown>> = { notebooks: new Map(), pages: new Map(), assets: new Map() }
+export let persistent = true
+let db: Promise<IDBPDatabase | null> | undefined
+
+function open() {
+  return (db ??= openDB('trazo', 1, {
+    upgrade(d) {
+      d.createObjectStore('notebooks')
+      d.createObjectStore('pages')
+      d.createObjectStore('assets')
+    },
+  }).catch(() => {
+    persistent = false
+    return null
+  }))
+}
+
+async function get<T>(s: Store, k: string): Promise<T | undefined> {
+  const d = await open()
+  return d ? d.get(s, k) : (memory[s].get(k) as T)
+}
+async function put(s: Store, k: string, v: unknown) {
+  const d = await open()
+  if (d) await d.put(s, v, k)
+  else memory[s].set(k, v)
+}
+async function del(s: Store, k: string) {
+  const d = await open()
+  if (d) await d.delete(s, k)
+  else memory[s].delete(k)
+}
+
+export async function listNotebooks(): Promise<Notebook[]> {
+  const d = await open()
+  return d ? d.getAll('notebooks') : ([...memory.notebooks.values()] as Notebook[])
+}
+export const getNotebook = (id: string) => get<Notebook>('notebooks', id)
+export const putNotebook = (n: Notebook) => put('notebooks', n.id, n)
+export const getPage = (id: string) => get<Page>('pages', id)
+export const putPage = (p: Page) => put('pages', p.id, p)
+export const deletePage = (id: string) => del('pages', id)
+
+// Se guardan bytes y no Blob: algunos navegadores de tablet pierden los Blob al reiniciar.
+interface Asset { type: string; data: ArrayBuffer }
+export async function getAsset(id: string) {
+  const a = await get<Asset>('assets', id)
+  return a && new Blob([a.data], { type: a.type })
+}
+export const putAsset = async (id: string, blob: Blob) =>
+  put('assets', id, { type: blob.type, data: await blob.arrayBuffer() } satisfies Asset)
+
+export async function getPages(n: Notebook) {
+  return (await Promise.all(n.pages.map(getPage))).filter((p): p is Page => !!p)
+}
+
+/** Borra el cuaderno, sus páginas y las imágenes que nadie más usa. */
+export async function destroyNotebook(n: Notebook) {
+  const used = new Set<string>()
+  for (const p of await getPages(n)) for (const e of p.els) if (e.t === 'imagen' && !e.src.startsWith('st:')) used.add(e.src)
+  await del('notebooks', n.id)
+  await Promise.all(n.pages.map(deletePage))
+  if (!used.size) return
+  for (const other of await listNotebooks()) {
+    for (const p of await getPages(other)) for (const e of p.els) if (e.t === 'imagen') used.delete(e.src)
+  }
+  await Promise.all([...used].map((id) => del('assets', id)))
+}

@@ -1,0 +1,121 @@
+import type { El, Notebook, Page } from '../types'
+import { PAGE_SIZES, uid } from '../types'
+import { getAsset, getPages, putAsset, putNotebook, putPage } from './db'
+
+type Draft = Pick<Notebook, 'title' | 'pattern' | 'color' | 'template' | 'paper' | 'size'>
+
+export const blankPage = (n: Pick<Notebook, 'template' | 'paper' | 'size'>): Page => ({
+  id: uid(), w: PAGE_SIZES[n.size].w, h: PAGE_SIZES[n.size].h, template: n.template, paper: n.paper, els: [],
+})
+
+export async function createNotebook(d: Draft): Promise<Notebook> {
+  const page = blankPage(d)
+  const now = Date.now()
+  const n: Notebook = { ...d, id: uid(), pages: [page.id], last: 0, fav: false, created: now, updated: now }
+  await putPage(page)
+  await putNotebook(n)
+  return n
+}
+
+export async function duplicateNotebook(n: Notebook): Promise<Notebook> {
+  const pages = (await getPages(n)).map((p) => ({ ...p, id: uid() }))
+  await Promise.all(pages.map(putPage))
+  const now = Date.now()
+  const copy: Notebook = { ...n, id: uid(), title: `${n.title} (copia)`, pages: pages.map((p) => p.id), fav: false, created: now, updated: now }
+  await putNotebook(copy)
+  return copy
+}
+
+interface Backup {
+  app: 'trazo'
+  version: 1
+  notebooks: { info: Notebook; pages: Page[] }[]
+  assets: Record<string, string>
+}
+
+const toDataUrl = (b: Blob) =>
+  new Promise<string>((ok, no) => {
+    const r = new FileReader()
+    r.onload = () => ok(r.result as string)
+    r.onerror = () => no(r.error)
+    r.readAsDataURL(b)
+  })
+
+function fromDataUrl(u: string) {
+  const [head, data] = u.split(',')
+  const bin = atob(data)
+  const bytes = new Uint8Array(bin.length)
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
+  return new Blob([bytes], { type: head.slice(5).split(';')[0] })
+}
+
+const ownImage = (e: El) => (e.t === 'imagen' && !e.src.startsWith('st:') ? e.src : null)
+
+export async function exportBackup(list: Notebook[]): Promise<Blob> {
+  const out: Backup = { app: 'trazo', version: 1, notebooks: [], assets: {} }
+  for (const info of list) {
+    const pages = await getPages(info)
+    out.notebooks.push({ info, pages })
+    for (const p of pages) {
+      for (const e of p.els) {
+        const id = ownImage(e)
+        if (!id || out.assets[id]) continue
+        const blob = await getAsset(id)
+        if (blob) out.assets[id] = await toDataUrl(blob)
+      }
+    }
+  }
+  return new Blob([JSON.stringify(out)], { type: 'application/json' })
+}
+
+const isPage = (p: Page) => p && typeof p.id === 'string' && p.w > 0 && p.h > 0 && Array.isArray(p.els)
+
+/** Agrega los cuadernos de una copia. Nunca reemplaza los que ya existen. */
+export async function importBackup(file: Blob): Promise<number> {
+  const data = JSON.parse(await file.text()) as Backup
+  if (data?.app !== 'trazo' || !Array.isArray(data.notebooks)) throw new Error('No es una copia de Trazo')
+  if (!data.notebooks.every((n) => n?.info && Array.isArray(n.pages) && n.pages.length && n.pages.every(isPage))) {
+    throw new Error('Copia incompleta')
+  }
+  const ids = new Map<string, string>()
+  for (const [old, url] of Object.entries(data.assets ?? {})) {
+    if (!/^data:image\/(png|jpeg|webp|gif)[;,]/.test(url)) continue
+    const id = uid()
+    ids.set(old, id)
+    await putAsset(id, fromDataUrl(url))
+  }
+  for (const { info, pages } of data.notebooks) {
+    const fresh = pages.map((p) => ({
+      ...p, id: uid(),
+      els: p.els.map((e) => {
+        const own = ownImage(e)
+        return own ? { ...e, src: ids.get(own) ?? own } as El : e
+      }),
+    }))
+    await Promise.all(fresh.map(putPage))
+    await putNotebook({ ...info, id: uid(), pages: fresh.map((p) => p.id), last: 0, trashed: undefined })
+  }
+  return data.notebooks.length
+}
+
+/** Guarda una foto, reducida a un tamaño razonable, y devuelve su id y medidas. */
+export async function storeImage(file: Blob) {
+  const url = URL.createObjectURL(file)
+  try {
+    const img = new Image()
+    img.src = url
+    await img.decode()
+    const k = Math.min(1, 2000 / Math.max(img.naturalWidth, img.naturalHeight))
+    const c = document.createElement('canvas')
+    c.width = Math.max(1, Math.round(img.naturalWidth * k))
+    c.height = Math.max(1, Math.round(img.naturalHeight * k))
+    c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height)
+    const type = file.type === 'image/jpeg' ? 'image/jpeg' : 'image/png'
+    const blob = await new Promise<Blob>((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error('imagen'))), type, 0.9))
+    const id = uid()
+    await putAsset(id, blob)
+    return { id, w: c.width, h: c.height }
+  } finally {
+    URL.revokeObjectURL(url)
+  }
+}

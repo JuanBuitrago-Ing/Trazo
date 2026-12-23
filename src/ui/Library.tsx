@@ -1,0 +1,175 @@
+import { useEffect, useState } from 'preact/hooks'
+import type { Notebook } from '../types'
+import { destroyNotebook, listNotebooks, persistent, putNotebook } from '../lib/db'
+import { backupName, deliver } from '../lib/export'
+import { createNotebook, duplicateNotebook, exportBackup, importBackup } from '../lib/library'
+import { Cover, COVER_COLORS, PATTERNS } from './covers'
+import { Icon } from './icons'
+import { NotebookForm, type Draft } from './NotebookForm'
+import { Btn, Menu, pickFile, Sheet, toast, type MenuItem } from './shared'
+
+type View = 'todos' | 'favoritos' | 'papelera'
+const VIEWS: Record<View, string> = { todos: 'Todos', favoritos: 'Favoritos', papelera: 'Papelera' }
+
+const keys = (o: object) => Object.keys(o)
+const pick = (l: string[]) => l[(Math.random() * l.length) | 0]
+const surprise = (): Draft => ({
+  title: '', pattern: pick(keys(PATTERNS).filter((k) => k !== 'liso')), color: pick(keys(COVER_COLORS)),
+  template: 'puntos', paper: 'blanco', size: 'vertical',
+})
+
+const plain = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+
+function when(t: number) {
+  const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(t).setHours(0, 0, 0, 0)) / 864e5)
+  if (days <= 0) return 'hoy'
+  if (days === 1) return 'ayer'
+  return new Date(t).toLocaleDateString('es-CO', { day: 'numeric', month: 'short' })
+}
+
+export function Library({ onOpen }: { onOpen(n: Notebook): void }) {
+  const [list, setList] = useState<Notebook[] | null>(null)
+  const [view, setView] = useState<View>('todos')
+  const [q, setQ] = useState('')
+  const [form, setForm] = useState<{ draft: Draft; edit?: Notebook } | null>(null)
+  const [menu, setMenu] = useState<string | null>(null)
+  const [erase, setErase] = useState<Notebook | null>(null)
+
+  const refresh = async () => setList((await listNotebooks()).sort((a, b) => b.updated - a.updated))
+  useEffect(() => void refresh(), [])
+
+  const update = async (n: Notebook) => {
+    await putNotebook(n)
+    await refresh()
+  }
+
+  const quick = async () => {
+    const title = 'Nota del ' + new Date().toLocaleDateString('es-CO', { day: 'numeric', month: 'long' })
+    onOpen(await createNotebook({ ...surprise(), title }))
+  }
+
+  const backup = async (ns: Notebook[], one?: Notebook) => {
+    try {
+      const r = await deliver(await exportBackup(ns), backupName(one), false)
+      if (r !== 'cancelado') toast('Copia guardada en tus descargas')
+    } catch {
+      toast('No se pudo guardar la copia')
+    }
+  }
+
+  const restore = () => pickFile('.json,application/json', async (f) => {
+    try {
+      const n = await importBackup(f)
+      await refresh()
+      setView('todos')
+      toast(n === 1 ? 'Se agregó 1 cuaderno' : `Se agregaron ${n} cuadernos`)
+    } catch {
+      toast('Ese archivo no es una copia de Trazo')
+    }
+  })
+
+  const actions = (n: Notebook): MenuItem[] => n.trashed
+    ? [
+      { icon: 'restaurar', label: 'Restaurar', run: () => update({ ...n, trashed: undefined }) },
+      { icon: 'basura', label: 'Borrar para siempre', danger: true, run: () => setErase(n) },
+    ]
+    : [
+      { icon: 'editar', label: 'Personalizar', run: () => setForm({ draft: n, edit: n }) },
+      { icon: 'estrella', label: n.fav ? 'Quitar de favoritos' : 'Marcar como favorito', run: () => update({ ...n, fav: !n.fav }) },
+      { icon: 'duplicar', label: 'Duplicar', run: async () => { await duplicateNotebook(n); await refresh() } },
+      { icon: 'abrir', label: 'Guardar copia', run: () => backup([n], n) },
+      {
+        icon: 'basura', label: 'Mover a la papelera', danger: true,
+        run: async () => {
+          await update({ ...n, trashed: Date.now() })
+          toast('Cuaderno en la papelera', 'Deshacer', () => update(n))
+        },
+      },
+    ]
+
+  const shown = (list ?? []).filter((n) =>
+    (view === 'papelera' ? n.trashed : !n.trashed && (view === 'todos' || n.fav)) && plain(n.title).includes(plain(q)))
+  const live = (list ?? []).filter((n) => !n.trashed)
+
+  return (
+    <main class="library">
+      <header class="lib-head">
+        <h1>Trazo
+          <svg viewBox="0 0 170 16" aria-hidden="true"><path d="M3 11C40 2 62 3 84 8S132 13 167 4" /></svg>
+        </h1>
+        <div class="lib-actions">
+          <Btn icon="rayo" label="Nota rápida" text class="soft" onClick={quick} />
+          <Btn icon="mas" label="Nuevo cuaderno" text class="solid" onClick={() => setForm({ draft: surprise() })} />
+          <div class="anchor">
+            <Btn icon="puntos" label="Más opciones" onClick={() => setMenu('main')} />
+            {menu === 'main' && (
+              <Menu class="right" onClose={() => setMenu(null)} items={[
+                { icon: 'abrir', label: 'Guardar copia de todo', run: () => live.length ? backup(live) : toast('Aún no tienes cuadernos') },
+                { icon: 'restaurar', label: 'Abrir una copia', run: restore },
+              ]} />
+            )}
+          </div>
+        </div>
+      </header>
+      {list && !persistent && <p class="warn">Este navegador no permite guardar aquí. Lo que hagas se perderá al cerrar la página.</p>}
+      <nav class="lib-bar">
+        <div class="tabs" role="tablist">
+          {(keys(VIEWS) as View[]).map((v) => (
+            <button type="button" role="tab" aria-selected={view === v} key={v} onClick={() => setView(v)}>{VIEWS[v]}</button>
+          ))}
+        </div>
+        <label class="search">
+          <Icon n="buscar" />
+          <input id="buscar" type="search" placeholder="Buscar cuaderno" aria-label="Buscar cuaderno" value={q} onInput={(e) => setQ(e.currentTarget.value)} />
+        </label>
+      </nav>
+      {list && (
+        <ul class="shelf">
+          {view === 'todos' && !q && (
+            <li>
+              <button type="button" class="new-book" onClick={() => setForm({ draft: surprise() })}>
+                <Icon n="mas" /><span>{live.length ? 'Nuevo cuaderno' : 'Crea tu primer cuaderno'}</span>
+              </button>
+            </li>
+          )}
+          {shown.map((n) => (
+            <li key={n.id}>
+              <button type="button" class="book" aria-label={`Abrir ${n.title}`} onClick={() => n.trashed ? setMenu(n.id) : onOpen(n)}>
+                <Cover pattern={n.pattern} color={n.color} title={n.title} />
+              </button>
+              <div class="book-foot">
+                <p>{n.fav && <Icon n="estrella" fill />}{n.pages.length} {n.pages.length === 1 ? 'página' : 'páginas'}, {when(n.updated)}</p>
+                <div class="anchor">
+                  <Btn icon="puntos" label={`Opciones de ${n.title}`} onClick={() => setMenu(n.id)} />
+                  {menu === n.id && <Menu class="right up" items={actions(n)} onClose={() => setMenu(null)} />}
+                </div>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {list && !shown.length && (view !== 'todos' || q) && (
+        <p class="empty">{q ? `Ningún cuaderno se llama “${q}”.` : view === 'favoritos' ? 'Marca un cuaderno como favorito desde su menú y aparecerá aquí.' : 'La papelera está vacía.'}</p>
+      )}
+      {form && (
+        <NotebookForm
+          initial={form.draft} editing={!!form.edit} onClose={() => setForm(null)}
+          onSave={async (d) => {
+            setForm(null)
+            if (form.edit) await update({ ...form.edit, title: d.title, pattern: d.pattern, color: d.color })
+            else onOpen(await createNotebook(d))
+          }}
+        />
+      )}
+      {erase && (
+        <Sheet title="Borrar para siempre" onClose={() => setErase(null)}>
+          <p>“{erase.title}” y sus {erase.pages.length} páginas se borrarán de este dispositivo. No se puede deshacer.</p>
+          <footer class="two">
+            <button type="button" class="secondary" onClick={() => setErase(null)}>Conservar</button>
+            <button type="button" class="primary danger" onClick={async () => { await destroyNotebook(erase); setErase(null); await refresh() }}>Borrar cuaderno</button>
+          </footer>
+        </Sheet>
+      )}
+    </main>
+  )
+}
