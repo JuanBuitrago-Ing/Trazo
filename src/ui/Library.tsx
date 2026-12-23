@@ -5,7 +5,8 @@ import { backupName, deliver } from '../lib/export'
 import { importPdf, PdfError } from '../lib/pdf'
 import { createNotebook, duplicateNotebook, exportBackup, importBackup, notebookFromPages } from '../lib/library'
 import { isDue } from '../lib/study'
-import { Cover, COVER_COLORS, PATTERNS } from './covers'
+import { Cover, COVER_COLORS } from './covers'
+import { PLACES } from './lugares'
 import { Icon } from './icons'
 import { NotebookForm, type Draft } from './NotebookForm'
 import { Btn, Menu, pickFile, Sheet, toast, type MenuItem } from './shared'
@@ -17,7 +18,7 @@ const VIEWS: Record<View, string> = { todos: 'Todos', favoritos: 'Favoritos', pa
 const keys = (o: object) => Object.keys(o)
 const pick = (l: string[]) => l[(Math.random() * l.length) | 0]
 const surprise = (): Draft => ({
-  title: '', pattern: pick(keys(PATTERNS).filter((k) => k !== 'liso')), color: pick(keys(COVER_COLORS)),
+  title: '', pattern: pick(keys(PLACES)), color: pick(keys(COVER_COLORS)),
   template: 'puntos', paper: 'blanco', size: 'vertical',
 })
 

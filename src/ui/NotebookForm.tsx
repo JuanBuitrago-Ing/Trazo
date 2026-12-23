@@ -2,6 +2,7 @@ import { useState } from 'preact/hooks'
 import type { Notebook, PageSize } from '../types'
 import { PAGE_SIZES } from '../types'
 import { Cover, COVER_COLORS, PATTERNS } from './covers'
+import { PLACES } from './lugares'
 import { ENDLESS } from '../lib/view'
 import { PaperPicker } from './PaperPicker'
 import { Sheet } from './shared'
@@ -15,14 +16,17 @@ export function NotebookForm({ initial, editing, onClose, onSave }: { initial: D
   return (
     <Sheet title={editing ? 'Personalizar cuaderno' : 'Nuevo cuaderno'} onClose={onClose} wide>
       <form class="nb-form" onSubmit={(e) => { e.preventDefault(); onSave({ ...d, title: d.title.trim() || 'Sin título' }) }}>
-        <div class="nb-preview"><Cover pattern={d.pattern} color={d.color} title={d.title} /></div>
+        <div class="nb-preview">
+          <Cover pattern={d.pattern} color={d.color} title={d.title} />
+          {PLACES[d.pattern] && <p><b>{PLACES[d.pattern].name}</b>{PLACES[d.pattern].region}</p>}
+        </div>
         <div class="nb-fields">
           <label class="field">
             <span class="field-name">Título</span>
             <input id="nb-title" type="text" value={d.title} maxLength={60} placeholder="Matemáticas, bocetos, ideas" onInput={(e) => up({ title: e.currentTarget.value })} />
           </label>
           <div class="field">
-            <span class="field-name">Color</span>
+            <span class="field-name">{PLACES[d.pattern] ? 'Color del lomo' : 'Color'}</span>
             <div class="swatches" role="radiogroup" aria-label="Color de la portada">
               {Object.entries(COVER_COLORS).map(([k, c]) => (
                 <button type="button" role="radio" aria-checked={d.color === k} aria-label={c.name} title={c.name} key={k} style={{ background: `linear-gradient(135deg, ${c.base} 58%, ${c.b} 58%)` }} onClick={() => up({ color: k })} />
@@ -30,8 +34,18 @@ export function NotebookForm({ initial, editing, onClose, onSave }: { initial: D
             </div>
           </div>
           <div class="field">
-            <span class="field-name">Portada</span>
-            <div class="patterns" role="radiogroup" aria-label="Diseño de la portada">
+            <span class="field-name">Lugares de Colombia</span>
+            <div class="patterns places" role="radiogroup" aria-label="Portadas de lugares de Colombia">
+              {Object.entries(PLACES).map(([k, p]) => (
+                <button type="button" role="radio" aria-checked={d.pattern === k} aria-label={`${p.name}, ${p.region}`} title={p.name} key={k} onClick={() => up({ pattern: k })}>
+                  <Cover pattern={k} color={d.color} />
+                </button>
+              ))}
+            </div>
+          </div>
+          <div class="field">
+            <span class="field-name">Estampados</span>
+            <div class="patterns" role="radiogroup" aria-label="Portadas con estampado">
               {Object.entries(PATTERNS).map(([k, name]) => (
                 <button type="button" role="radio" aria-checked={d.pattern === k} aria-label={name} title={name} key={k} onClick={() => up({ pattern: k })}>
                   <Cover pattern={k} color={d.color} />

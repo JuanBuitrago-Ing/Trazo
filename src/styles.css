@@ -119,6 +119,10 @@ ul, ol { list-style: none; }
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
 }
 
+.cover.place > img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.cover.place > .spine { position: absolute; inset: 0 auto 0 0; width: 8%; height: 100%; }
+.cover.place > .label { left: 15%; right: 7%; top: auto; bottom: 5%; min-height: 17%; }
+
 /* ---------- menús, ventanas, avisos ---------- */
 
 .menu-veil { position: fixed; inset: 0; z-index: 40; }
@@ -146,7 +150,10 @@ ul, ol { list-style: none; }
 /* ---------- formulario de cuaderno ---------- */
 
 .nb-form { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 0 32px; }
-.nb-preview { aspect-ratio: 3 / 4; position: sticky; top: 10px; align-self: start; }
+.nb-preview { position: sticky; top: 10px; align-self: start; }
+.nb-preview .cover { height: auto; aspect-ratio: 3 / 4; }
+.nb-preview p { margin-top: 14px; color: var(--soft); line-height: 1.35; }
+.nb-preview p b { display: block; color: var(--ink); font-weight: 650; }
 .nb-preview .label span { font-size: 18px; }
 .nb-form footer { grid-column: 1 / -1; position: sticky; bottom: -24px; margin: 20px -24px -24px; padding: 14px 24px; background: var(--surface); border-top: 1.5px solid var(--line); border-radius: 0 0 22px 22px; }
 .field { display: block; margin-bottom: 20px; }
@@ -160,6 +167,7 @@ ul, ol { list-style: none; }
 .patterns { display: grid; grid-template-columns: repeat(auto-fill, minmax(58px, 1fr)); gap: 14px; }
 .patterns button { aspect-ratio: 3 / 4; border-radius: 5px 10px 10px 5px; }
 .patterns .cover { border-radius: 4px 9px 9px 4px; box-shadow: none; }
+.patterns.places { grid-template-columns: repeat(auto-fill, minmax(68px, 1fr)); }
 .sizes, .papers { display: flex; flex-wrap: wrap; gap: 10px; }
 .sizes button, .papers button { display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 0 14px; border-radius: 12px; background: var(--sunk); font-weight: 550; }
 .sizes i { border: 2px solid currentColor; border-radius: 3px; }

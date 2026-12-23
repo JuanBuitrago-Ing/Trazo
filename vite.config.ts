@@ -75,6 +75,10 @@ export default defineConfig(({ mode }) => ({
   plugins: [preact(), pdfAssets(), ...(mode === 'preview' ? [] : [offline()])],
   resolve: { alias: { html2canvas: empty, canvg: empty, dompurify: empty } },
   // El navegador de Huawei suele ir varias versiones detrás de Chrome.
-  build: { target: 'chrome99', outDir: mode === 'preview' ? 'dist-preview' : 'dist' },
+  build: {
+    target: 'chrome99', outDir: mode === 'preview' ? 'dist-preview' : 'dist',
+    // La vista previa es un solo archivo: las portadas van adentro.
+    assetsInlineLimit: mode === 'preview' ? (file) => file.endsWith('.svg') || undefined : undefined,
+  },
   test: { include: ['tests/**/*.test.ts'] },
 }))

@@ -1,3 +1,5 @@
+import { PLACES } from './lugares'
+
 export interface CoverColor { name: string; base: string; a: string; b: string; c: string; ink: string }
 
 export const COVER_COLORS: Record<string, CoverColor> = {
@@ -138,8 +140,34 @@ function Pattern({ id, c }: { id: string; c: CoverColor }) {
   }
 }
 
+/** Lomo tejido, como las pintas del sombrero vueltiao, en el color del cuaderno. */
+function Spine({ c }: { c: CoverColor }) {
+  return (
+    <svg class="spine" viewBox="0 0 24 400" preserveAspectRatio="none" aria-hidden="true">
+      <rect width="24" height="400" fill={c.base} />
+      {range(17).map((i) => (
+        <g key={i} transform={`translate(12 ${i * 25})`}>
+          <path d="M-12-12.500L0 0L12-12.500V-6L0 6.500L-12-6Z" fill={i % 2 ? c.b : c.a} />
+          <path d="M0-9L4-5L0-1L-4-5Z" fill={c.c} />
+        </g>
+      ))}
+      <rect x="22" width="2" height="400" fill="rgba(8,14,38,.35)" />
+    </svg>
+  )
+}
+
 export function Cover({ pattern, color, title }: { pattern: string; color: string; title?: string }) {
   const c = COVER_COLORS[color] ?? COVER_COLORS.tinta
+  const place = PLACES[pattern]
+  if (place) {
+    return (
+      <div class="cover place">
+        <img src={place.art} alt="" decoding="async" draggable={false} />
+        <Spine c={c} />
+        {title !== undefined && <div class="label"><span>{title || 'Sin título'}</span></div>}
+      </div>
+    )
+  }
   return (
     <div class="cover">
       <svg viewBox="0 0 300 400" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
