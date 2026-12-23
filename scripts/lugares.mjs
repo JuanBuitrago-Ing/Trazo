@@ -440,7 +440,215 @@ function tatacoa() {
   ]
 }
 
-const LUGARES = { cocuy, cartagena, cristo, sumapaz, isabel, ruiz, tayrona, sanandres, cocora, canocristales, guatape, tatacoa }
+// Teja de barro, puertas y balcones que comparten Bogotá y Villa de Leyva.
+const teja = (x, y, w, h, c = '#c4532f', d = '#8f3520') => poly([[x - 3, y], [x + h * 0.6, y - h], [x + w - h * 0.6, y - h], [x + w + 3, y]], c) + stroke(range(Math.round(w / 5)).map((i) => `M${f(x + h * 0.6 + 1 + i * ((w - h * 1.2) / (w / 5)))} ${f(y - h + 1)}L${f(x + i * 5 + 1)} ${f(y - 1)}`).join(''), d, 0.9)
+const hoja = (x, y, w, h, col, frame) => rect(x - 1.6, y - 1.6, w + 3.2, h + 1.6, frame) + rect(x, y, w, h, col) + rect(x + w / 2 - 0.4, y, 0.8, h, 'rgba(0,0,0,.35)')
+const baranda = (x, y, w, col) => rect(x - 2, y - 9, w + 4, 2, col) + stroke(range(Math.round(w / 3.6) + 1).map((i) => `M${f(x + i * (w / Math.round(w / 3.6)))} ${f(y - 8)}v8`).join(''), col, 1.1) + rect(x - 3, y, w + 6, 2.8, col)
+
+function monserrate() {
+  const r = rnd(101)
+  const block = (x, y, w, h, c, d, win, step = 5) => [rect(x, y, w, h, c), rect(x + w * 0.62, y, w * 0.38, h, d), stroke(range(Math.floor(h / step)).map((i) => `M${f(x + 2)} ${f(y + 3 + i * step)}h${f(w * 0.62 - 4)}`).join(''), win, 1.5, 'stroke-dasharray="2.400 2.600"')]
+  const casa = (x, y, w, wall, col, k) => [rect(x, y, w, 400 - y, wall), rect(x, y, w, 3, '#fff3dc'), teja(x, y, w, 10), hoja(x + w * 0.16, y + 12, 11, 24, col, '#fff3dc'), hoja(x + w * 0.62, y + 12, 11, 24, col, '#fff3dc'), baranda(x + w * 0.1, y + 36, w * 0.8, '#5a2a1c'), range(k ? 14 : 0).map(() => circ(x + w * 0.1 + r() * w * 0.8, y + 34 + r() * 7, 1.5 + r() * 1.7, ['#e0312f', '#ff86b0', '#2f8f52'][(r() * 3) | 0]))]
+  return [
+    sky([[0, '#2f8fc0'], [0.26, '#9ad3dc'], [0.5, '#ffe9c4']]),
+    circ(74, 84, 44, '#fff8dc', 'opacity=".45"'), circ(74, 84, 28, '#fffdf0'),
+    cloud(196, 60, 104, '#fff', 'opacity=".95"'), cloud(232, 104, 74, '#fff', 'opacity=".8"'),
+    // Guadalupe, con su virgen, y la cadena de los cerros orientales.
+    path(line(rough([[-5, 176], [30, 150], [62, 134], [90, 158], [130, 176], [306, 190]], 9, 4, rnd(5))) + 'V400H-5Z', '#5f9f94'), rect(59, 126, 6, 9, '#fff'), path('M62 113L59 126H65ZM57 119h10v1.600h-10Z', '#fff'),
+    path(line(rough([[180, 176], [226, 160], [262, 140], [306, 152]], 9, 4, rnd(7))) + 'V400H180Z', '#5f9f94'),
+    // Cerro de Monserrate.
+    mountain({ id: 'm1', seed: 105, ridge: [[20, 262], [66, 206], [104, 160], [132, 122], [150, 112, true], [186, 110], [204, 124, true], [236, 166], [270, 200, true], [310, 232]], base: 320, rock: '#1f6b4c', rockLit: '#2f8a5a', shade: '#0d3b3a', shadeOpacity: 0.5, snowline: 150, amp: 9, ribs: 20 }),
+    mist(-20, 206, 170, 12, '#fff', 'opacity=".6"'), mist(190, 194, 150, 10, '#fff', 'opacity=".6"'),
+    // Funicular y teleférico.
+    stroke('M148 118Q140 170 116 236', '#0d3b3a', 5), stroke('M148 118Q140 170 116 236', '#e9d3a8', 2.4, 'stroke-dasharray="1.500 2.500"'), g('transform="translate(135 178) rotate(17)"', rect(-4.5, -8, 9, 16, '#d8372f'), rect(-3, -6, 6, 4, '#fff3dc'), rect(-3, 1, 6, 4, '#fff3dc')),
+    stroke('M186 114Q232 160 304 214M186 117Q230 165 304 220', '#22313a', 1.1),
+    [[232, 159, 1], [276, 194, 1.15]].map(([x, y, k]) => g(`transform="translate(${x} ${y}) scale(${k})"`, stroke('M0-2V6', '#22313a', 1.4), path('M-9 6H9L11 11V19Q11 22 8 22H-8Q-11 22-11 19V11Z', '#d8372f'), rect(-8.500, 10, 7.5, 6, '#d9f0f7'), rect(1, 10, 7.5, 6, '#d9f0f7'))),
+    // Santuario.
+    foliage(118, 216, 110, 12, '#1a5a44', 9, { bottom: 124, taper: true, light: '#2f8a5a' }),
+    rect(140, 84, 50, 30, '#fffaf0'), rect(168, 84, 22, 30, '#dcd3d6'), teja(140, 85, 50, 9), rect(190, 94, 18, 20, '#dcd3d6'), teja(190, 95, 18, 6),
+    poly([[132, 114], [132, 78], [143, 66], [154, 78], [154, 114]], '#fffaf0'), poly([[130, 79], [143, 64], [156, 79], [153, 81], [143, 69], [133, 81]], '#d9c4bd'), circ(143, 82, 3, '#6b3a4a'), path('M139.500 114V101A3.500 3.500 0 0 1 146.500 101V114Z', '#6b3a2a'),
+    rect(154, 52, 15, 62, '#fffaf0'), rect(163, 52, 6, 62, '#cdbfc8'), [57, 74].map((y) => path(`M158.500 ${y + 12}V${y + 3}A3 3 0 0 1 164.500 ${y + 3}V${y + 12}Z`, '#6b3a4a')), rect(152.500, 70, 18, 2.4, '#e9dccf'), rect(152.500, 50, 18, 3, '#e9dccf'), path('M154 50Q155 40 161.500 37Q168 40 169 50Z', '#c4532f'), stroke('M161.500 37V28M158.500 31h6', '#5b2140', 1.5),
+    range(3).map((i) => path(`M${175 + i * 5} 108V99A1.600 1.600 0 0 1 ${178.2 + i * 5} 99V108Z`, '#6b3a4a')),
+    // Ciudad.
+    hill([[-5, 250], [60, 240], [150, 246], [230, 240], [306, 236]], '#8fb8b4'),
+    [[28, 222, 13, 40], [44, 230, 16, 34], [92, 226, 14, 40], [196, 226, 15, 36], [262, 218, 14, 50], [280, 228, 18, 40]].map(([x, y, w, h]) => block(x, y, w, h, '#c9d8d6', '#9dbab8', '#7fa3a4')),
+    block(62, 176, 22, 100, '#f2f4f0', '#a9bcc4', '#5c7c92', 4), rect(66, 168, 12, 8, '#d9dfdf'), stroke('M72 168V154', '#5c7c92', 1.4),
+    block(214, 204, 19, 70, '#dfe8ea', '#8fa9ba', '#4f7690', 4), block(236, 214, 16, 60, '#eef0ea', '#a9bcc4', '#5c7c92', 5),
+    // Torres del Parque, en ladrillo.
+    [[108, 232], [124, 218], [140, 228]].map(([x, y], i) => [path(`M${x} 300V${y + 12}Q${x + 8} ${y - 2} ${x + 20} ${y}V300Z`, ['#b8553a', '#cc6a45', '#b8553a'][i]), path(`M${x + 13} 300V${y + 1}Q${x + 17} ${y} ${x + 20} ${y}V300Z`, '#8a3a30'), stroke(range(10).map((k) => `M${x + 1.5} ${y + 16 + k * 6}h11`).join(''), '#f0c19a', 1.3)]),
+    foliage(-4, 306, 268, 17, '#2c7a52', 19, { bottom: 310, light: '#49a066' }),
+    // La Candelaria.
+    casa(0, 292, 62, '#f2b632', '#1f6f9a', 1), casa(62, 280, 52, '#e85d55', '#fff3dc', 0), casa(114, 290, 58, '#fff3dc', '#1f7a5c', 1), casa(172, 278, 54, '#3aa0b8', '#fff3dc', 0), casa(226, 290, 78, '#f08a4b', '#6a2f5e', 1),
+    birds([[112, 50, 7], [128, 42, 5.5], [106, 36, 4.5]], '#23566e'),
+  ]
+}
+
+function villadeleyva() {
+  const r = rnd(111)
+  const wood = '#1f6b4c', cream = '#fffaf0', cold = '#dccfd4'
+  const kite = (x, y, s, a, c, tail) => [stroke(tail, '#fff', 0.9, 'opacity=".85"'), g(`transform="translate(${x} ${y}) rotate(${a}) scale(${s})"`, path('M0-13L9 0L0 17L-9 0Z', c[0]), path('M0-13L9 0H0ZM0 17L-9 0H0Z', c[1]), stroke('M0 17q5 6 0 12t0 12', c[0], 1.4), range(3).map((i) => path(`M${i % 2 ? 1 : 2} ${23 + i * 7}l-5-3v6zl5-3v6z`, c[1])))]
+  // Hileras de casas blancas en fuga hacia la iglesia.
+  const row = (side) => {
+    const X = (x) => side < 0 ? x : 300 - x
+    const q = (pts, c) => poly(pts.map(([x, y]) => [X(x), y]), c)
+    const top = (x) => 176 + x * 0.36, bot = (x) => 292 - x * 0.42
+    return [
+      q([[0, 176], [92, 209], [92, 254], [0, 292]], side < 0 ? cream : cold), q([[-2, 180], [-2, 158], [84, 197], [96, 211]], '#c4532f'), q([[-2, 180], [-2, 175], [94, 208.500], [96, 211]], '#8f3520'),
+      stroke(range(15).map((i) => `M${X(2 + i * 6)} ${f(160 + i * 2.7)}L${X(5 + i * 6)} ${f(178 + i * 2.15)}`).join(''), '#8f3520', 0.9),
+      q([[0, 283], [92, 250], [92, 254], [0, 292]], '#a8623f'),
+      [[6, 20], [36, 48], [62, 72], [80, 87]].map(([a, b], i) => { const h = (x, t) => top(x) + (bot(x) - top(x)) * t; return q([[a, h(a, 0.4)], [b, h(b, 0.4)], [b, h(b, i % 2 ? 0.97 : 0.97)], [a, h(a, 0.97)]], i % 2 ? '#7a4128' : wood) }),
+      [[4, 24], [33, 52], [59, 76]].map(([a, b]) => { const h = (x, t) => top(x) + (bot(x) - top(x)) * t; return [q([[a, h(a, 0.1)], [b, h(b, 0.1)], [b, h(b, 0.3)], [a, h(a, 0.3)]], '#7a4128'), q([[a - 2, h(a, 0.29)], [b + 2, h(b, 0.29)], [b + 2, h(b, 0.35)], [a - 2, h(a, 0.35)]], wood), range(8).map((i) => circ(X(a + r() * (b - a)), h((a + b) / 2, 0.31) + (r() - 0.5) * 5, 1.4 + r() * 1.3, ['#e0312f', '#ff86b0', '#3a9a58'][(r() * 3) | 0]))] }),
+    ]
+  }
+  return [
+    sky([[0, '#1a6fc4'], [0.28, '#6cbbea'], [0.5, '#e4f3ee']]),
+    cloud(28, 70, 84, '#fff'), cloud(214, 100, 92, '#fff'), cloud(96, 128, 70, '#fff', 'opacity=".75"'),
+    // Montañas de Boyacá, con sus parches de cultivo.
+    path(line(rough([[-5, 172], [50, 140], [96, 162], [150, 134], [212, 160], [256, 136], [306, 160]], 12, 4, rnd(6))) + 'V400H-5Z', '#6f9fb0'),
+    hill([[-5, 186], [60, 166], [130, 186], [210, 170], [306, 190]], '#4f8f62'), path('M120 184L160 172L196 172L170 196H128ZM206 172L236 173L262 184L228 192Z', '#8fb85a'), path('M60 168L96 176L84 194L44 184Z', '#c9a84e'),
+    foliage(70, 236, 200, 13, '#2c6b48', 7, { bottom: 236, light: '#4a9460' }),
+    // Iglesia parroquial.
+    rect(146, 190, 58, 60, cold), teja(146, 191, 58, 12),
+    poly([[112, 252], [112, 184], [134, 162], [156, 184], [156, 252]], cream), poly([[109, 186], [134, 159], [159, 186], [155, 188], [134, 166], [113, 188]], '#d9a874'), circ(134, 188, 4, '#6b3a4a'),
+    path('M125 252V222A9 9 0 0 1 143 222V252Z', '#d9a874'), path('M127.500 252V223A6.500 6.500 0 0 1 140.500 223V252Z', '#6b3a2a'), path('M130.500 208V203A3.500 3.500 0 0 1 137.500 203V208Z', '#6b3a4a'),
+    rect(156, 146, 22, 106, cream), rect(169, 146, 9, 106, cold), [152, 176].map((y) => path(`M162 ${y + 16}V${y + 5}A5 5 0 0 1 172 ${y + 5}V${y + 16}Z`, '#6b3a4a')), path('M164 164q3-6 6 0z', '#ffcf5a'), rect(154, 170, 26, 2.6, '#d9a874'), rect(154, 143, 26, 3.4, '#d9a874'), poly([[155, 143], [167, 126], [179, 143]], '#c4532f'), poly([[167, 126], [179, 143], [170, 143]], '#8f3520'), stroke('M167 126V115M163.500 119h7', '#5b2140', 1.5),
+    row(-1), row(1),
+    // Plaza Mayor empedrada.
+    poly([[-4, 293], [92, 253], [208, 253], [304, 293], [304, 404], [-4, 404]], '#d8c3a0'), poly([[92, 253], [208, 253], [222, 259], [78, 259]], '#b89a78'),
+    [0, 1].map((k) => stroke(range(150).map((i) => { const t = (i + r()) / 150; const y = 260 + t * t * 138, half = Math.min(150, 62 + (y - 253) * 2.4), s = 1.4 + t * 7; const x = 150 - half + r() * 2 * half; return `M${f(x)} ${f(y)}q${f(s / 2)} ${f(-s * 0.45)} ${f(s)} 0` }).join(''), ['#a98660', '#f3e4c4'][k], 1.3)),
+    // Fuente de piedra.
+    '<ellipse cx="150" cy="299" rx="50" ry="8" fill="#a98660" opacity=".55"/>', path('M110 278H190L186 296Q150 304 114 296Z', '#b79c86'), path('M156 278H190L186 296Q172 300 156 300Z', '#8f7468'), '<ellipse cx="150" cy="278" rx="42" ry="7" fill="#e6d3b8"/><ellipse cx="150" cy="278" rx="36" ry="5" fill="#3fa9bd"/>',
+    path('M145 278L147 256H153L155 278Z', '#b79c86'), path('M134 252H166Q162 262 150 262T134 252Z', '#b79c86'), '<ellipse cx="150" cy="252" rx="16" ry="3" fill="#7fd3dc"/>', circ(150, 246, 4.2, '#d8bfa4'), stroke('M137 254Q130 262 129 276M163 254Q170 262 171 276M146 255V275M154 255V275', '#dff7fa', 1.5),
+    // Palomas y paseantes con sus cometas.
+    kite(76, 116, 0.95, 24, ['#e0312f', '#ffd23f'], 'M76 116Q80 200 98 257'), kite(222, 58, 1.25, -20, ['#ffd23f', '#1f8f6a'], 'M222 58Q232 170 208 254'), kite(140, 50, 0.9, 12, ['#e0559a', '#fff3dc'], 'M140 50Q134 180 106 256'), kite(262, 134, 0.7, -30, ['#ff7d3c', '#6a3a9a'], 'M262 134Q250 210 209 254'),
+    [[96, 268, '#e0312f'], [104, 267, '#1f5fae'], [206, 266, '#ffcf3f']].map(([x, y, c]) => [circ(x, y - 13, 2.1, '#8a5a3a'), rect(x - 3.6, y - 15.5, 7.2, 1.5, '#f3e4c4'), path(`M${x - 3.4} ${y - 4}L${x - 2} ${y - 11}H${x + 2}L${x + 3.4} ${y - 4}Z`, c), stroke(`M${x - 1.2} ${y - 4}V${y}M${x + 1.2} ${y - 4}V${y}`, '#3a2a30', 1.2)]),
+    path([[84, 300], [94, 306], [216, 304], [228, 298], [70, 308]].map(([x, y]) => `M${x} ${y}q3-5 7-3l3-1l-2 3q-2 3-8 1z`).join(''), '#fff'),
+  ]
+}
+
+function nuqui() {
+  const r = rnd(121)
+  const drops = (n, cx, cy, sx, sy, a, b) => range(n).map(() => { const t = r() * Math.PI, d = 0.45 + r() * 0.7; return circ(cx + Math.cos(t) * sx * d, cy - Math.sin(t) * sy * d, a + r() * b, '#fff') })
+  const foam = (x, y, w, n, fill) => path(range(n).map((i) => { const q = 5 + r() * 8, cx = x + (i / (n - 1)) * w, h = Math.sin((i / (n - 1)) * Math.PI) * 16 * r(); return `M${f(cx - q)} ${f(y - h)}a${f(q)} ${f(q * 0.8)} 0 1 1 ${f(2 * q)} 0a${f(q)} ${f(q * 0.8)} 0 1 1 ${f(-2 * q)} 0Z` }).join(''), fill)
+  const wood = { trunk: '#5a4038', ring: '#3a2a2a', dark: '#0d4a48', light: '#1f7a5c' }
+  const skin = '#1c2f52', lit = '#365a8c', belly = '#eef3f2', groove = '#9fb6c6'
+  return [
+    sky([[0, '#23506f'], [0.24, '#4f93a0'], [0.42, '#f2b98a'], [0.53, '#ffe3ad']]),
+    circ(88, 162, 62, '#fff0c0', 'opacity=".35"'), circ(88, 162, 38, '#fff6d6'),
+    cloud(14, 82, 120, '#7fb0b4', 'opacity=".75"'), cloud(178, 56, 130, '#7fb0b4', 'opacity=".7"'), cloud(20, 146, 84, '#ffd9a4', 'opacity=".9"'),
+    stroke(range(26).map(() => { const x = 196 + r() * 110, y = 66 + r() * 78; return `M${f(x)} ${f(y)}l-4 13` }).join(''), '#cfe6e4', 0.9, 'opacity=".55"'),
+    // Selva del Chocó que baja al Pacífico.
+    path(line(rough([[150, 196], [186, 168], [226, 146], [262, 130], [306, 118]], 12, 4, rnd(8))) + 'V216H150Z', '#5b9490'),
+    foliage(184, 420, 180, 17, '#2a6f62', 4, { bottom: 216, taper: true }), foliage(216, 420, 168, 20, '#175247', 14, { bottom: 216, taper: true, light: '#27735c' }),
+    palm(250, 206, 240, 150, 4, 24, wood, 5), palm(276, 206, 284, 134, 4.4, 29, wood, 9), path('M206 214Q250 204 304 206V220H200Z', '#e9cf9c'),
+    // Mar.
+    rect(0, 212, 300, 190, '#1b7f93'), path('M0 212H150Q110 222 40 220T0 222Z', '#ffe3ad', 'opacity=".6"'), ripples(20, 24, 150, 214, 250, '#ffe9bd', 4, 1.6, 26), ripples(12, 200, 298, 218, 250, '#7fd0cf', 8, 1.4, 20),
+    path('M0 246C40 234 70 252 110 244S200 234 240 246S290 244 300 240V400H0Z', '#136a84'),
+    // Cola de otra ballena.
+    path('M52 246C53 236 52 230 47 224C38 224 30 219 25 210C36 210 46 213 52.500 220C59 213 69 209 80 208C76 218 68 224 58 225C56 231 57 238 60 246Z', skin), path('M52.500 220C59 213 69 209 80 208C72 214 62 220 55 225Z', lit), foam(38, 247, 36, 6, '#fff'),
+    // Yubarta en pleno salto.
+    foam(92, 262, 128, 13, '#bfe6e6'),
+    g('transform="translate(146 270) rotate(17)"',
+      path('M26-84C44-84 66-72 86-48C92-40 90-34 82-38C64-48 44-56 24-58Z', '#b9cad6'),
+      path('M-32 16C-42-46-38-104-22-146C-13-170 3-186 14-182C26-178 31-152 33-122C37-70 37-28 33 16Z', skin),
+      path('M-32 16C-42-46-38-104-22-146C-15-164-5-177 5-181C-10-160-20-120-20-80C-20-40-18-10-16 16Z', lit),
+      path('M15-181.500C26-178 31-152 33-122C37-70 37-28 33 16H0C10-30 9-74 4-104C-1-134 5-164 15-181.500Z', belly),
+      stroke('M17-172C10-140 14-90 14-60S12-14 8 16M21-168C16-136 20-92 20-60S18-14 15 16M25-160C22-130 25.500-92 26-60S24-14 22 16M29-146C28-120 31-90 31-60S30-14 28 16', groove, 1.3),
+      stroke('M14-181C3-162-2-134 3-106Q0-98-8-97', '#0f1c38', 1.8), circ(-7, -103, 2.2, '#0f1c38'), circ(-7.6, -103.700, 0.7, '#fff'),
+      [[-13, -150], [-7, -160], [0, -168], [-16, -138], [-9, -144], [-3, -152], [-6, -132], [6, -174]].map(([x, y]) => circ(x, y, 1.6, '#5f82b0')),
+      // Aleta larga, blanca por debajo.
+      path('M-22-92C-40-104-62-112-84-128C-94-135-101-132-97-124C-93-114-86-108-80-102C-74-100-72-94-66-92C-60-88-56-84-50-82C-44-76-34-68-20-64Z', belly), path('M-22-92C-40-104-62-112-84-128C-94-135-101-132-97-124C-78-116-50-98-22-84Z', lit), stroke('M-80-112C-62-102-44-90-26-80', groove, 1.2),
+      path('M-34-34Q-46-30-50-20Q-42-20-35-22Z', skin),
+    ),
+    foam(80, 280, 146, 17, '#fff'), drops(46, 150, 262, 92, 74, 0.8, 2), drops(20, 66, 246, 30, 26, 0.6, 1.2),
+    path('M0 284C50 268 90 290 150 280S250 270 300 286V400H0Z', '#0e5470'), ripples(18, 24, 296, 274, 300, '#8fdcd8', 14, 1.6, 26),
+    path('M0 330C60 316 120 338 190 326S270 320 300 330V400H0Z', '#0a4058'), ripples(14, 24, 296, 334, 398, '#3f9aa6', 24, 1.6, 26),
+    birds([[60, 62, 8], [80, 52, 6], [48, 48, 5]], '#1c3a52'),
+  ]
+}
+
+function amazonas() {
+  const r = rnd(131)
+  const wood = { trunk: '#5a3f34', ring: '#38282a', dark: '#0c4a3a', light: '#1f8050' }
+  const lily = (x, y, w, c = ['#1f8f52', '#7cc95a', '#b23a5e']) => [`<ellipse cx="${x}" cy="${y + w * 0.05}" rx="${w}" ry="${f(w * 0.33)}" fill="${c[2]}"/><ellipse cx="${x}" cy="${y}" rx="${w}" ry="${f(w * 0.31)}" fill="${c[0]}"/><ellipse cx="${x}" cy="${f(y + w * 0.01)}" rx="${f(w * 0.9)}" ry="${f(w * 0.25)}" fill="${c[1]}"/>`, stroke(range(12).map((i) => { const a = (i / 12) * 6.283 + 0.2; return `M${x} ${y}L${f(x + Math.cos(a) * w * 0.86)} ${f(y + Math.sin(a) * w * 0.23)}` }).join(''), c[0], 1), poly([[x, y], [x + w * 0.94, y + w * 0.06], [x + w * 0.86, y + w * 0.16]], '#0f6f78')]
+  const flower = (x, y, s) => [path(range(9).map((i) => lens(x, y, -Math.PI + (i / 8) * Math.PI, s, s * 0.24)).join(''), '#ff9cc4'), path(range(6).map((i) => lens(x, y, -2.75 + i * 0.47, s * 0.76, s * 0.2)).join(''), '#fff0f5'), circ(x, y - s * 0.14, s * 0.16, '#ffcf3f')]
+  const leaf = (x, y, a, l, c, d) => path(lens(x, y, a, l, l * 0.42), c) + stroke(`M${x} ${y}L${f(x + Math.cos(a) * l * 0.92)} ${f(y + Math.sin(a) * l * 0.92)}` + range(5).map((i) => { const t = 0.2 + i * 0.14, px = x + Math.cos(a) * l * t, py = y + Math.sin(a) * l * t, q = l * 0.17; return [-0.8, 0.8].map((k) => `M${f(px)} ${f(py)}l${f(Math.cos(a + k) * q)} ${f(Math.sin(a + k) * q)}`).join('') }).join(''), d, 1)
+  return [
+    sky([[0, '#1f7f6f'], [0.2, '#7cc08a'], [0.4, '#ffe08a'], [0.55, '#ffb85c']]),
+    circ(152, 142, 70, '#fff3b4', 'opacity=".4"'), circ(152, 142, 44, '#fffbe0'),
+    mist(30, 98, 180, 9, '#fff3c4', 'opacity=".7"'), mist(120, 118, 190, 8, '#fff3c4', 'opacity=".6"'),
+    // Selva en capas.
+    foliage(-4, 306, 178, 15, '#8fbf6a', 3, { bottom: 210 }), mist(-10, 186, 320, 8, '#fff3c4', 'opacity=".6"'),
+    foliage(-130, 132, 160, 22, '#3f9460', 13, { bottom: 212, taper: true }), foliage(182, 420, 156, 22, '#3f9460', 17, { bottom: 212, taper: true }),
+    // Ceiba.
+    path('M252 214C258 196 259 170 257 136H267C266 170 268 196 278 214Z', '#e6cfa8'), path('M263 214V136H267C266 170 268 196 278 214Z', '#a88468'), stroke('M260 142L240 118M264 140L286 114M262 136V110', '#c9ac88', 3.4), foliage(222, 306, 110, 20, '#1c6b48', 33, { bottom: 124, taper: true, light: '#3a9a58' }),
+    foliage(-110, 100, 170, 24, '#14573f', 23, { bottom: 216, taper: true, light: '#25805a' }), foliage(208, 400, 176, 22, '#14573f', 27, { bottom: 216, taper: true, light: '#25805a' }),
+    palm(60, 212, 76, 136, 4.6, 29, wood, 5), palm(30, 212, 24, 122, 5, 32, wood, 11), palm(226, 212, 212, 154, 4, 24, wood, 21),
+    // Río, con el reflejo del sol.
+    rect(0, 208, 300, 192, '#168a86'), path('M0 208H300V216Q220 222 150 218T0 218Z', '#0c5a52', 'opacity=".7"'), path('M118 210H188L214 262H92Z', '#ffe08a', 'opacity=".45"'), ripples(26, 96, 208, 212, 268, '#fff6c9', 5, 1.8, 24), ripples(18, 24, 298, 218, 300, '#7fd6bd', 15, 1.4, 20),
+    path('M0 262C60 250 130 268 190 258S270 252 300 260V400H0Z', '#0f6f78'),
+    // Maloca en la orilla.
+    path('M84 212H124V203H84Z', '#7a4a30'), poly([[78, 205], [96, 178], [112, 178], [130, 205]], '#d9a14a'), poly([[104, 178], [112, 178], [130, 205], [110, 205]], '#a8702c'), stroke('M83 200L97 180M91 203L101 180M100 204L104 180M116 203L108 180', '#8a5a24', 0.9), rect(100, 202, 8, 10, '#3a2420'),
+    // Canoa.
+    path('M206 232Q232 242 266 230Q260 243 236 243T206 232Z', '#5a2f22'), path('M206 232Q232 239 266 230Q262 236 236 237T206 232Z', '#a8623f'), path('M230 234L232 220H240L242 234Z', '#e0312f'), circ(236, 215.5, 3.8, '#8a5538'), path('M231 214Q236 206 241 214Z', '#2a1c20'), stroke('M240 223L250 228M254 214L247 244', '#3a2420', 1.7),
+    // Delfín rosado.
+    g('transform="translate(140 252)"',
+      path('M-46 22C-44-6-22-30 8-31C20-31 30-26 37-18C46-17 56-12 62-6C64-3 61-1 58-2C50-5 43-6 37-5C30-3 25 0 20 3C4 0-12 6-22 24Z', '#f27fa6'),
+      path('M37-5C30-3 25 0 20 3C4 0-12 6-22 24L-31 23C-22 0-4-10 14-10C24-10 32-9 39-10C48-9 55-6 60-2.500C50-5 43-6 37-5Z', '#ffd0dc'),
+      path('M-8-28C-6-35 1-39 8-38C5-34 6-32 8-31Z', '#d9608c'), path('M12-4C10 6 4 14-6 17C-6 8-2 0 4-4Z', '#d9608c'), circ(31, -15, 1.8, '#4a1c3a'), stroke('M38-10.500Q50-10 60-4', '#c24a78', 1.2)),
+    path(range(11).map((i) => { const q = 3 + r() * 5, x = 86 + i * 4.6; return `M${f(x - q)} 276a${f(q)} ${f(q * 0.8)} 0 1 1 ${f(2 * q)} 0a${f(q)} ${f(q * 0.8)} 0 1 1 ${f(-2 * q)} 0Z` }).join(''), '#eafff6'), range(16).map(() => circ(84 + r() * 56, 250 + r() * 20, 0.7 + r() * 1.4, '#fff')),
+    // Victorias regias.
+    lily(232, 276, 32), lily(52, 284, 30), lily(268, 306, 44), lily(150, 304, 36), lily(34, 326, 46), lily(196, 338, 46), lily(110, 352, 42), lily(270, 368, 44), lily(40, 382, 44), lily(170, 390, 42),
+    flower(222, 274, 13), flower(60, 283, 11), flower(142, 303, 12),
+    // Follaje cercano y tucán.
+    [[306, -6, 2.5, 78], [312, 26, 2.8, 70], [270, -10, 1.9, 60]].map(([x, y, a, l], i) => leaf(x, y, a, l, ['#0f5a42', '#1c7a50', '#176848'][i], '#4fae68')), [[-4, -4, 0.75, 74], [-8, 34, 0.35, 66], [40, -12, 1.2, 56]].map(([x, y, a, l], i) => leaf(x, y, a, l, ['#0f5a42', '#1c7a50', '#176848'][i], '#4fae68')),
+    stroke('M304 84Q264 92 224 82', '#5a3f34', 5),
+    g('transform="translate(248 60)"', path('M-3 26L6 24L12 52L4 54Z', '#1c2136'), path('M-12 0C-12-13 8-15 12 0C17 14 13 26 2 28C-9 26-13 12-12 0Z', '#1c2136'), path('M-12-2C-11-9-1-10 2-2C4 6-2 13-7 12C-11 8-12 3-12-2Z', '#fff6d6'), path('M-10-7C-24-14-38-8-41 5C-31 0-22 2-11 3Z', '#ff9a2e'), path('M-10-7C-24-14-38-8-41 5C-35-3-24-5-10-3Z', '#ffcf3f'), path('M-41 5C-40 1-38-2-35-4L-33 1.500C-36 2-39 3-41 5Z', '#1c2136'), circ(-4, -5, 3.2, '#3fa9d8'), circ(-4, -5, 1.6, '#1c2136'), path('M-3 26h8l-1 4h-6z', '#e0312f')),
+  ]
+}
+
+function casanare() {
+  const r = rnd(141)
+  const dark = '#3a1230'
+  const moriche = (id, h, trunk, back, front) => symbol(id, path(`M-2.500 0L-1.700 ${-h}H1.700L2.500 0Z`, trunk),
+    path(range(11).map((i) => { const a = -Math.PI - 0.75 + (i / 10) * (Math.PI + 1.5), x = Math.cos(a) * 11, y = -h + Math.sin(a) * 11; return range(7).map((k) => lens(x, y, a - 0.95 + k * 0.32, 11, 1.5)).join('') }).join(''), back), stroke(range(11).map((i) => { const a = -Math.PI - 0.75 + (i / 10) * (Math.PI + 1.5); return `M0 ${-h}L${f(Math.cos(a) * 12)} ${f(-h + Math.sin(a) * 12)}` }).join(''), back, 1.3),
+    path(range(6).map((i) => { const a = -Math.PI + 0.1 + (i / 5) * (Math.PI - 0.2), x = Math.cos(a) * 7, y = -h - 1 + Math.sin(a) * 7; return range(6).map((k) => lens(x, y, a - 0.8 + k * 0.32, 9, 1.4)).join('') }).join(''), front))
+  const ibis = (x, y, s, up, c = '#e8232f') => g(`transform="translate(${x} ${y}) scale(${s})"`, path(up ? 'M0 0C-4-10-14-18-26-20C-22-10-14 0-4 4Z' : 'M0 0C-8-2-20 2-28 12C-16 12-6 10 0 5Z', '#b8142c'), path('M-14 4C-6-1 4-2 10 0C16-3 20-4 24-2C30-1 34 3 35 8C31 4 27 2 22 3C16 6 6 9-6 7Z', c), path(up ? 'M4 1C6-12 14-22 26-26C25-14 18-2 8 5Z' : 'M2 2C4 12 0 24-10 32C-12 20-8 8-2 2Z', c), path(up ? 'M20-22L26-26C26-22 25-18 23-15Z' : 'M-10 32C-11 28-11 25-11 22L-6 27Z', '#1c1026'), stroke('M-14 5L-24 8', '#ff9a8a', 1.4))
+  const cow = (x, y, s, c) => g(`transform="translate(${x} ${y}) scale(${s} ${Math.abs(s)})"`, path('M-15-14C-8-16 2-15 8-16Q11-20 15-18L22-14L20-10L14-10L11-5L10-4V6H7V-3H-7V6H-10V-3L-13-4L-15-8L-17 2L-18 2Z', c), stroke('M15-18Q17-23 13-25M17-17Q22-20 22-24', '#f6e2c4', 1.2))
+  const chig = (x, y, s) => g(`transform="translate(${x} ${y}) scale(${s} ${Math.abs(s)})"`, path('M-16 0C-20-10-12-18 0-17C6-17 10-20 15-20Q24-20 25-14Q25-9 18-9C14-6 13-3 12 0V4H8V0H-8V4H-12V1Z', '#a5562c'), path('M-16 0C-20-10-12-18 0-17C-8-14-10-6-8 0V4H-12V1Z', '#7a3a28'), circ(18, -15.500, 1, '#2a1020'), path('M12-19q0-4 3-3t1 3z', '#7a3a28'))
+  return [
+    `<defs>${moriche('mo', 74, '#5a2038', '#4a1a3c', '#8a2f4a')}${moriche('mf', 40, '#b8465a', '#a83a5a', '#c9586a')}</defs>`,
+    sky([[0, '#5a1f6a'], [0.16, '#b8325f'], [0.34, '#f4653c'], [0.52, '#ffc247']]),
+    circ(166, 164, 100, '#ffd75e', 'opacity=".28"'), circ(166, 164, 78, '#ffe27a', 'opacity=".5"'), circ(166, 164, 60, '#fff1b0'),
+    [[16, 66, 190, 8], [140, 44, 190, 7], [30, 96, 120, 5], [196, 104, 130, 6], [96, 138, 150, 4], [150, 170, 170, 4]].map(([x, y, w, h], i) => mist(x, y, w, h, i < 2 ? '#e0506a' : '#ffa04f', 'opacity=".8"')),
+    // Horizonte de la sabana.
+    path('M0 208Q150 203 300 208V260H0Z', '#d9583f'), foliage(-4, 74, 206, 7, '#b8405a', 3, { bottom: 212, taper: true }), foliage(214, 306, 206, 8, '#b8405a', 6, { bottom: 212, taper: true }),
+    [[84, 210, 0.8], [96, 211, 0.95], [250, 210, 0.9], [264, 211, 1.1], [280, 210, 0.85]].map(([x, y, s]) => use('mf', x, y, s)),
+    path('M0 220Q90 210 180 219T300 217V300H0Z', '#a8324a'),
+    use('mo', 42, 238, 1.25), use('mo', 64, 236, 0.98), use('mo', 272, 240, 1.4),
+    path('M0 238C70 226 150 242 300 232V300H0Z', '#6a1f42'),
+    cow(222, 230, 0.8, '#fff0dc'), cow(244, 234, -0.85, '#e9b08a'), cow(206, 235, 0.72, '#8a3a34'),
+    // Llanero a caballo.
+    g('transform="translate(136 240) scale(1.12)"',
+      stroke('M6-62C22-84 50-88 56-76C60-64 34-58 26-66', dark, 1.3),
+      path('M-26-30C-35-30-40-20-39-4C-36-10-33-14-31-20Z', dark),
+      path('M-27-31C-16-35 0-32 10-33C16-40 20-50 26-56L28-61L31-57C38-54 44-47 48-41C49-37 45-35 42-37L34-42C32-34 28-24 21-17C12-13-10-13-18-16C-26-18-30-26-27-31Z', dark),
+      path('M26-56C20-54 14-46 9-34L14-32C16-42 21-48 27-53Z', '#6a1f42'),
+      path('M-26-24C-31-16-27-11-31-4L-34 7L-37 13H-31L-27 6L-23-5L-16-15ZM-17-17C-19-10-14-4-17 3L-18 13H-12L-11 2L-9-15ZM10-17C10-8 14-4 11 4L8 13H14L17 4L18-6L21-17ZM17-20C24-14 30-13 31-6L27 3L31 7L36-7C34-16 28-20 23-24Z', dark),
+      path('M-8-33L-5-52Q0-58 6-52L9-33Z', '#e8e0e6'), path('M-9-32C-9-48-6-55 1-55S10-46 11-31Q1-26-9-32Z', '#c9243c'), stroke('M-8-38Q1-33 10.500-38', '#ffcf3f', 1.4),
+      path('M-3-33C4-33 9-30 9-22L8-14H12V-11H4L3-22L-6-28Z', '#241030'), circ(1.5, -60, 4.6, '#8a4a34'), path('M-10-62Q1.500-66 13-62Q8-60 1.500-60.500T-10-62Z', '#fff0dc'), path('M-4-63Q-4-71 1.500-70T7-63Z', '#fff0dc'), stroke('M-4-64.500Q1.500-66 7-64.500', dark, 1.5), stroke('M6-50L12-56L7-62', '#c9243c', 3), stroke('M8-44Q18-40 36-42', '#f0a35e', 1)),
+    // Estero.
+    path('M0 256C60 246 120 254 180 250S270 252 300 248V400H0Z', '#f08a4b'), path('M0 256C60 246 120 254 180 250S270 252 300 248V268C220 262 90 270 0 266Z', '#a8324a', 'opacity=".55"'), path('M110 258H224L246 330H88Z', '#ffe9a0', 'opacity=".5"'), ripples(26, 80, 250, 258, 326, '#fff3c4', 5, 1.8, 28), ripples(16, 24, 298, 262, 330, '#ffc27a', 15, 1.5, 24),
+    path('M0 268C30 262 60 272 74 284C60 296 30 300 0 298Z', '#4a1a3c'), path('M304 262C270 262 240 272 226 284C246 296 280 298 304 296Z', '#4a1a3c'),
+    chig(48, 278, 0.95), chig(24, 284, 0.8), chig(266, 280, -1), chig(288, 286, -0.62),
+    // Corocoras.
+    ibis(68, 106, 0.8, true), ibis(122, 78, 0.62, false), ibis(230, 78, 0.95, true), ibis(180, 108, 0.55, false), ibis(60, 52, 0.5, true),
+    [[104, 288, 1], [206, 290, -0.9]].map(([x, y, s]) => g(`transform="translate(${x} ${y}) scale(${s} ${Math.abs(s)})"`, stroke('M-1-8V6M3-8V6', '#5a1f3a', 1.2), path('M-12-8C-8-17 4-20 9-16C13-20 11-27 15-29Q19-30 20-26C24-24 26-20 26-15C23-20 20-22 17-23C18-16 14-8 4-7Z', '#e8232f'), path('M-12-8C-8-13 0-15 5-13C2-9-6-7-12-8Z', '#b8142c'))),
+    path('M0 330C60 316 130 332 190 322S270 318 300 328V400H0Z', '#5a1a3e'), grass(70, 20, 300, 326, 396, 20, '#c9453f', 11, 1.5), grass(36, 20, 300, 332, 396, 16, '#ffa04f', 21, 1.3),
+  ]
+}
+
+const LUGARES = { cocuy, cartagena, cristo, sumapaz, isabel, ruiz, tayrona, sanandres, cocora, canocristales, guatape, tatacoa, monserrate, villadeleyva, nuqui, amazonas, casanare }
 const dir = new URL('../src/ui/lugares/', import.meta.url)
 mkdirSync(dir, { recursive: true })
 const only = process.argv.slice(2)

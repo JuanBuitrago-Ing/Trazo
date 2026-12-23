@@ -18,4 +18,9 @@ export const PLACES: Record<string, Place> = Object.fromEntries([
   place('canocristales', 'Caño Cristales', 'Meta'),
   place('guatape', 'Piedra del Peñol', 'Guatapé'),
   place('tatacoa', 'Desierto de la Tatacoa', 'Huila'),
+  place('monserrate', 'Cerro de Monserrate', 'Bogotá'),
+  place('villadeleyva', 'Villa de Leyva', 'Boyacá'),
+  place('nuqui', 'Ballenas de Nuquí', 'Chocó'),
+  place('amazonas', 'Río Amazonas', 'Amazonas'),
+  place('casanare', 'Llanos Orientales', 'Casanare'),
 ])
