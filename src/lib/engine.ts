@@ -39,7 +39,11 @@ export interface EngineEvents {
   selection(rect: Rect | null, count: number): void
   text(at: { x: number; y: number } | { el: TextEl }): void
   view(): void
-  swipe(dir: 1 | -1): void
+  /** Un deslizamiento empieza a pasar la hoja. Devuelve si hay hoja para allá. */
+  turnStart(dir: 1 | -1): boolean
+  /** Avance de la hoja, de 0 a 1. */
+  turnMove(p: number): void
+  turnEnd(done: boolean): void
   drawing(active: boolean): void
   /** Se terminó un trazo a mano. */
   stroke(s: Stroke): void
@@ -151,7 +155,12 @@ export class Engine {
   private dragStart = 0
   private penAt = -1e9
   private penSeen = false
-  private pinch: { d: number; mx: number; my: number; v: View } | null = null
+  /** `zoom`: los dedos ya se separaron o la hoja ya se movió, así que no se pasa. */
+  private pinch: { d: number; mx: number; my: number; v: View; zoom?: boolean } | null = null
+  private turning: { dir: 1 | -1; x0: number; x: number; t: number; v: number; p: number } | null = null
+  /** Sentido sin hoja que ya se intentó en este gesto. */
+  private noTurn = 0
+  private pinchRaf = 0
   private tap = { n: 0, t: 0, moved: false }
   private hold = 0
   private selected = new Set<string>()
@@ -519,12 +528,35 @@ export class Engine {
       this.on.view()
       return
     }
-    const sw = (this.vw - m * 2) / this.page.w
-    const sh = (this.vh - m - TOP - this.inset) / this.page.h
-    const s = whole || sh > sw * 0.82 ? Math.min(sw, sh) : Math.min(sw, 1.5)
-    this.view = { s, x: (this.vw - this.page.w * s) / 2, y: m + TOP }
-    this.clampView()
+    this.view = this.fitted(this.page, whole)
     this.redraw()
+  }
+
+  private fitted({ w, h }: Page, whole: boolean): View {
+    const m = this.vw < 600 ? 10 : 24
+    const sw = (this.vw - m * 2) / w
+    const sh = (this.vh - m - TOP - this.inset) / h
+    const s = whole || sh > sw * 0.82 ? Math.min(sw, sh) : Math.min(sw, 1.5)
+    return this.clamped({ s, x: 0, y: m + TOP }, w, h)
+  }
+
+  /** Cómo se verá otra página al llegar a ella: solo la hoja, o la mesa entera con su tapa. */
+  peek(page: Page, whole: boolean, desk: boolean): Shot {
+    const v = this.fitted(page, whole)
+    const k = Math.min(this.dpr, 1.5)
+    const x = desk ? 0 : Math.max(0, v.x)
+    const y = desk ? 0 : Math.max(0, v.y)
+    const w = desk ? this.vw : Math.min(this.vw, v.x + page.w * v.s) - x
+    const h = desk ? this.vh : Math.min(this.vh, v.y + page.h * v.s) - y
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.round(w * k)
+    canvas.height = Math.round(h * k)
+    const ctx = canvas.getContext('2d')!
+    ctx.setTransform(k * v.s, 0, 0, k * v.s, k * (v.x - x), k * (v.y - y))
+    this.paintSheet(ctx, page)
+    const view = { x0: (x - v.x) / v.s, y0: (y - v.y) / v.s, x1: (x + w - v.x) / v.s, y1: (y + h - v.y) / v.s }
+    drawPage(ctx, page, page.els, { view, scale: v.s * k, layers: layersOf(page) })
+    return { canvas, x, y, w, h, edge: v.x }
   }
 
   zoomBy(f: number) {
@@ -547,15 +579,20 @@ export class Engine {
   }
 
   private clampView() {
-    if (this.page.inf) return
-    const { w, h } = this.page
-    const v = this.view
-    const pw = w * v.s
-    const ph = h * v.s
+    if (!this.page.inf) this.view = this.clamped(this.view, this.page.w, this.page.h)
+  }
+
+  /** Deja la hoja centrada si cabe, o sin despegarse de los bordes si no. */
+  private clamped({ s, x, y }: View, w: number, h: number): View {
+    const pw = w * s
+    const ph = h * s
     const m = 24
     const vh = this.vh - this.inset
-    v.x = pw + m * 2 <= this.vw ? (this.vw - pw) / 2 : Math.min(m, Math.max(this.vw - pw - m, v.x))
-    v.y = ph + m * 2 <= vh ? (vh - ph) / 2 + 4 : Math.min(m + TOP, Math.max(vh - ph, v.y))
+    return {
+      s,
+      x: pw + m * 2 <= this.vw ? (this.vw - pw) / 2 : Math.min(m, Math.max(this.vw - pw - m, x)),
+      y: ph + m * 2 <= vh ? (vh - ph) / 2 + 4 : Math.min(m + TOP, Math.max(vh - ph, y)),
+    }
   }
 
   private viewChanged() {
@@ -636,13 +673,7 @@ export class Engine {
     ctx.clearRect(0, 0, this.base.width, this.base.height)
     this.toView(ctx)
     if (!this.page.inf) {
-      const { w, h } = this.page
-      const m = SHADE_PAD
-      const e = this.binding ? EDGE : 0
-      ctx.drawImage(shade(w, h), -m - e, -m - e, w + (m + e) * 2, h + (m + e) * 2)
-      this.paintBinding(ctx, w, h)
-      ctx.fillStyle = PAPERS[this.page.paper].bg
-      ctx.fillRect(0, 0, w, h)
+      this.paintSheet(ctx, this.page)
     }
     const [x0, y0] = this.toPage(0, 0)
     const [x1, y1] = this.toPage(this.vw, this.vh)
@@ -665,6 +696,15 @@ export class Engine {
     this.drawn = { ...this.view }
     this.cost = performance.now() - t
     this.lastFull = performance.now()
+  }
+
+  /** Sombra, tapa y papel, sin lo escrito. */
+  private paintSheet(ctx: CanvasRenderingContext2D, { w, h, paper }: Page) {
+    const m = SHADE_PAD + (this.binding ? EDGE : 0)
+    ctx.drawImage(shade(w, h), -m, -m, w + m * 2, h + m * 2)
+    this.paintBinding(ctx, w, h)
+    ctx.fillStyle = PAPERS[paper].bg
+    ctx.fillRect(0, 0, w, h)
   }
 
   /** La tapa abierta debajo de la hoja, con el tejido en el lomo. */
@@ -1012,6 +1052,9 @@ export class Engine {
       // Con el lápiz apoyado o recién levantado, lo que toca es la palma.
       if ((this.drag && this.dragType === 'pen') || e.timeStamp - this.penAt < 350) return
       if (this.drag && this.dragType === 'touch' && this.drag.k !== 'pan' && e.timeStamp - this.dragStart > 260) return
+      // Mientras una hoja pasa, los demás dedos no cuentan.
+      if (this.turning) return
+      if (!this.touches.size) this.noTurn = 0
       if (!this.touches.size) this.tap = { n: 0, t: e.timeStamp, moved: false }
       this.touches.set(e.pointerId, { x, y, x0: x, y0: y })
       this.tap.n = Math.max(this.tap.n, this.touches.size)
@@ -1033,6 +1076,7 @@ export class Engine {
       this.penSeen = true
       this.penAt = e.timeStamp
       this.touches.clear()
+      if (this.turning) this.endTurn(e.timeStamp, true)
       this.pinch = null
       this.abort()
     }
@@ -1137,6 +1181,28 @@ export class Engine {
 
   private pressure = (e: PointerEvent) => Math.pow(Math.max(0.04, e.pressure || 0.5), 0.8)
 
+  private pinchStep() {
+    cancelAnimationFrame(this.pinchRaf)
+    this.pinchRaf = 0
+    if (!this.pinch || this.touches.size < 2) return
+    const [a, b] = [...this.touches.values()]
+    const { d, mx, my, v } = this.pinch
+    const [cx, cy, gap] = [(a.x + b.x) / 2, (a.y + b.y) / 2, Math.hypot(a.x - b.x, a.y - b.y)]
+    if (!this.pinch.zoom) {
+      if (Math.abs(gap - d) > Math.max(26, d * 0.12)) this.pinch.zoom = true
+      else if (this.tryTurn(cx, cx - mx, cy - my, performance.now())) {
+        this.view = { ...v }
+        this.redraw()
+        return
+      }
+    }
+    const s = this.limit((v.s * gap) / d)
+    const k = s / v.s
+    this.view = { s, x: cx - (mx - v.x) * k, y: cy - (my - v.y) * k }
+    this.clampView()
+    this.viewChanged()
+  }
+
   private startPinch() {
     const [a, b] = [...this.touches.values()]
     this.pinch = {
@@ -1166,15 +1232,13 @@ export class Engine {
       this.schedule()
       return
     }
+    if (this.turning) {
+      if (t) this.turnTo([...this.touches.values()].reduce((n, q) => n + q.x, 0) / this.touches.size, e.timeStamp)
+      return
+    }
     if (this.pinch) {
-      if (!t || this.touches.size < 2) return
-      const [a, b] = [...this.touches.values()]
-      const { d, mx, my, v } = this.pinch
-      const s = this.limit((v.s * Math.hypot(a.x - b.x, a.y - b.y)) / d)
-      const k = s / v.s
-      this.view = { s, x: (a.x + b.x) / 2 - (mx - v.x) * k, y: (a.y + b.y) / 2 - (my - v.y) * k }
-      this.clampView()
-      this.viewChanged()
+      // Los dos dedos llegan en avisos separados: se miran juntos, una vez por cuadro.
+      if (t && this.touches.size > 1 && !this.pinchRaf) this.pinchRaf = requestAnimationFrame(() => this.pinchStep())
       return
     }
     const drag = this.drag
@@ -1182,6 +1246,7 @@ export class Engine {
     const [px, py] = this.toPage(x, y)
     switch (drag.k) {
       case 'pan':
+        if (drag.t0 !== Infinity && this.tryTurn(x, x - drag.x0, y - drag.y0, e.timeStamp)) return
         this.view.x += x - drag.x
         this.view.y += y - drag.y
         drag.x = x
@@ -1336,9 +1401,15 @@ export class Engine {
 
   private up = (e: PointerEvent) => {
     if (e.pointerType === 'pen') this.penAt = e.timeStamp
+    if (this.pinchRaf) this.pinchStep()
     const wasTouch = this.touches.delete(e.pointerId)
     if (this.twist) {
       if (!this.touches.size) this.twist = null
+      return
+    }
+    if (this.turning) {
+      // Con dos dedos basta soltar uno para decidir; el otro ya no hace nada.
+      this.endTurn(e.timeStamp)
       return
     }
     if (this.pinch) {
@@ -1351,6 +1422,40 @@ export class Engine {
       return
     }
     this.finish(e)
+  }
+
+  /** ¿Este movimiento es para pasar la hoja? Solo si va de lado y la hoja cabe a lo ancho. */
+  private tryTurn(x: number, dx: number, dy: number, t: number) {
+    const fits = !this.page.inf && this.page.w * this.view.s <= this.vw + 2
+    if (!fits || Math.abs(dx) < 16 || Math.abs(dx) < Math.abs(dy) * 1.7) return false
+    const dir = dx < 0 ? 1 : -1
+    if (this.noTurn === dir) return false
+    if (!this.on.turnStart(dir)) {
+      this.noTurn = dir
+      return false
+    }
+    this.turning = { dir, x0: x, x, t, v: 0, p: 0 }
+    return true
+  }
+
+  private turnTo(x: number, t: number) {
+    const g = this.turning!
+    const dt = t - g.t
+    if (dt > 0) {
+      g.v = g.v * 0.6 + ((((g.x - x) * g.dir) / dt) * 0.4)
+      g.x = x
+      g.t = t
+    }
+    g.p = Math.max(0, Math.min(1, ((g.x0 - x) * g.dir) / (Math.min(this.vw, 900) * 0.62)))
+    this.on.turnMove(g.p)
+  }
+
+  /** Pasa si va por la mitad o si se soltó con impulso; si no, la hoja vuelve. */
+  private endTurn(t: number, cancel = false) {
+    const g = this.turning!
+    const v = t - g.t > 90 ? 0 : g.v
+    this.turning = this.pinch = this.drag = null
+    this.on.turnEnd(!cancel && (v > 0.35 ? g.p > 0.03 : v > -0.25 && g.p > 0.42))
   }
 
   private multiTap(t: number) {
@@ -1375,12 +1480,6 @@ export class Engine {
     if (!d) return
     const [x, y] = this.local(e)
     switch (d.k) {
-      case 'pan': {
-        const dx = x - d.x0
-        const fits = !this.page.inf && this.page.w * this.view.s <= this.vw + 2
-        if (fits && Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(y - d.y0) * 1.8 && e.timeStamp - d.t0 < 600) this.on.swipe(dx < 0 ? 1 : -1)
-        break
-      }
       case 'ink':
         this.append(this.withCopies(d.snapped ?? d.stroke))
         if (!d.snapped && this.guide?.k !== 'simetria') this.on.stroke(d.stroke)
@@ -1454,6 +1553,7 @@ export class Engine {
 
   private cancel = (e: PointerEvent) => {
     this.touches.delete(e.pointerId)
+    if (this.turning) return this.endTurn(e.timeStamp, true)
     if (this.touches.size < 2) this.pinch = this.twist = null
     if (e.pointerId !== this.dragId || !this.drag) return
     // Si el sistema interrumpe un trazo ya avanzado, se conserva.

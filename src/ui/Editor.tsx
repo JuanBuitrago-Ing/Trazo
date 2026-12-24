@@ -9,7 +9,7 @@ import { DEFAULT_COLORS, Engine, newHistory, type History, type ToolState } from
 import { deliver, notebookPdf, pagePng } from '../lib/export'
 import type { Rect } from '../lib/geometry'
 import { newPerspective, type Guide } from '../lib/guides'
-import { imagesOf, onImage } from '../lib/images'
+import { getImage, imagesOf, onImage } from '../lib/images'
 import { blankPage, storeImage } from '../lib/library'
 import { BASE, layersOf } from '../lib/layers'
 import { android } from '../lib/native'
@@ -34,7 +34,7 @@ import { pdfFail } from './Library'
 import { PaperPicker } from './PaperPicker'
 import { Icon } from './icons'
 import { COVER_COLORS, coverVars, Weave } from './covers'
-import { turnLeaf } from './turn'
+import { dragLeaf, turnLeaf } from './turn'
 import { Btn, load, Menu, pickFile, save, Sheet, toast } from './shared'
 import { Study, type StudyMode } from './Study'
 import { PALETTE, SIZES, Tray } from './Tray'
@@ -186,6 +186,8 @@ export function Editor({ notebook, start, onClose }: { notebook: Notebook; start
     nb.current = { ...nb.current, last: index.current }
     void putNotebook(nb.current)
     rerender()
+    // Las imágenes de al lado se cargan ya, para que al deslizar la hoja no salga vacía.
+    for (const n of [i - 1, i + 1]) if (pages.current[n]) imagesOf(pages.current[n]).forEach((src) => getImage(src))
   }
 
   const savePageList = () => {
@@ -193,14 +195,19 @@ export function Editor({ notebook, start, onClose }: { notebook: Notebook; start
     return putNotebook(nb.current)
   }
 
-  const addPage = async (at: number, from?: Page) => {
-    closeText()
+  /** Hoja en blanco como la que se está usando. */
+  const freshPage = (): Page => {
     const cur = page()
-    const p: Page = from ? { ...from, id: uid() } : { ...blankPage(nb.current), w: cur.w, h: cur.h, template: cur.bg ? nb.current.template : cur.template, paper: cur.paper, ...(cur.inf ? { inf: true } : {}) }
+    return { ...blankPage(nb.current), w: cur.w, h: cur.h, template: cur.bg ? nb.current.template : cur.template, paper: cur.paper, ...(cur.inf ? { inf: true } : {}) }
+  }
+
+  const addPage = async (at: number, from?: Page, turn = 1) => {
+    closeText()
+    const p = from ? { ...from, id: uid() } : freshPage()
     pages.current = [...pages.current.slice(0, at), p, ...pages.current.slice(at)]
     await putPage(p)
     await savePageList()
-    goTo(at, 1)
+    goTo(at, turn)
   }
 
   const removePage = async (i: number) => {
@@ -244,6 +251,35 @@ export function Editor({ notebook, start, onClose }: { notebook: Notebook; start
     else toast('Esta ya es una página nueva')
   }
   const prev = () => index.current > 0 && goTo(index.current - 1, -1)
+
+  /** Hoja que se está pasando con el dedo. `fresh`: es nueva y se agrega al soltarla. */
+  const swiping = useRef<{ leaf: ReturnType<typeof dragLeaf>; to: number; fresh?: Page } | null>(null)
+  const turnStart = (dir: 1 | -1) => {
+    const to = index.current + dir
+    if (to < 0) return false
+    closeText()
+    const fresh = to < pages.current.length ? undefined : freshPage()
+    if (fresh && !page().els.length && !page().bg) {
+      toast('Esta ya es una página nueva')
+      return false
+    }
+    const e = engine.current!
+    const other = fresh ?? pages.current[to]
+    const before = e.shot()
+    if (!before || other.inf) return false
+    // Hacia adelante se ve la mesa entera debajo, por si la hoja de ahora está corrida.
+    const after = e.peek(other, layersOf(other).some((l) => l.role), dir > 0)
+    swiping.current = { leaf: dragLeaf(host.current!, dir, before, after), to, fresh }
+    return true
+  }
+  const turnEnd = (done: boolean) => {
+    const s = swiping.current
+    if (!s) return
+    swiping.current = null
+    // Se cambia ya, tapado por la hoja que termina de pasar: si alguien escribe antes, cae en la página nueva.
+    if (done) s.fresh ? void addPage(s.to, s.fresh, 0) : goTo(s.to)
+    void s.leaf.release(done)
+  }
 
   // ---------- texto ----------
 
@@ -541,8 +577,8 @@ export function Editor({ notebook, start, onClose }: { notebook: Notebook; start
 
   // ---------- montaje ----------
 
-  const handlers = useRef({ next, prev, openText, onStroke, pickColor, settlePhoto })
-  handlers.current = { next, prev, openText, onStroke, pickColor, settlePhoto }
+  const handlers = useRef({ next, prev, turnStart, turnEnd, openText, onStroke, pickColor, settlePhoto })
+  handlers.current = { next, prev, turnStart, turnEnd, openText, onStroke, pickColor, settlePhoto }
 
   useEffect(() => {
     let alive = true
@@ -574,7 +610,9 @@ export function Editor({ notebook, start, onClose }: { notebook: Notebook; start
         },
         text: (at) => handlers.current.openText(at),
         view: () => textRef.current && rerender(),
-        swipe: (d) => (d > 0 ? handlers.current.next() : handlers.current.prev()),
+        turnStart: (d) => handlers.current.turnStart(d),
+        turnMove: (p) => swiping.current?.leaf.move(p),
+        turnEnd: (done) => handlers.current.turnEnd(done),
         drawing: setDrawing,
         stroke: (s) => handlers.current.onStroke(s),
       })

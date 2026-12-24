@@ -245,6 +245,9 @@ ul, ol { list-style: none; }
 
 .leaf { position: absolute; z-index: 3; pointer-events: none; overflow: hidden; background: #fff; box-shadow: 6px 0 22px rgba(18, 30, 74, .3); will-change: transform; }
 .leaf canvas { position: static !important; display: block; width: 100%; height: 100%; }
+/* La página que espera debajo, con la mesa del mismo color del editor. */
+.leaf-under { box-shadow: none; }
+.leaf-desk { box-shadow: none; background: linear-gradient(var(--cover-tint), var(--cover-tint)), var(--desk); }
 .leaf-cast { position: absolute; z-index: 2; pointer-events: none; background: linear-gradient(90deg, rgba(18, 30, 74, .42), rgba(18, 30, 74, .05)); will-change: opacity; }
 .leaf i { position: absolute; inset: 0; opacity: 0; background: linear-gradient(90deg, rgba(18, 30, 74, .12), rgba(18, 30, 74, .45)); }
 
