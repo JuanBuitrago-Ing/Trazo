@@ -5,6 +5,8 @@ import subprocess
 import sys
 import time
 
+from PIL import Image
+
 PKG = 'app.trazo.cuadernos'
 failed = []
 
@@ -57,11 +59,10 @@ def shot(name):
     """La captura va en el registro, porque es lo único que se puede leer desde afuera."""
     png = adb('exec-out', 'screencap', '-p', raw=True)
     open('/tmp/s.png', 'wb').write(png)
-    subprocess.run(['convert', '/tmp/s.png', '-resize', '900x900', '-quality', '55', '/tmp/s.jpg'], check=False)
-    try:
-        data = base64.b64encode(open('/tmp/s.jpg', 'rb').read()).decode()
-    except OSError:
-        return
+    im = Image.open('/tmp/s.png').convert('RGB')
+    im.thumbnail((900, 900))
+    im.save('/tmp/s.jpg', quality=55)
+    data = base64.b64encode(open('/tmp/s.jpg', 'rb').read()).decode()
     print(f'CAPTURA {name} {len(data)}')
     for i in range(0, len(data), 4000):
         print(f'IMG {name} {data[i:i + 4000]}')
@@ -81,8 +82,13 @@ if 'Falta una actualiz' in xml:
     print('WebView viejo: la app lo avisa')
     shot('aviso')
     sys.exit(0)
-ok('se ve la biblioteca', find('Nuevo cuaderno', xml) is not None or find('Crea tu primer', xml) is not None)
+for _ in range(12):
+    if find('Nuevo cuaderno', xml):
+        break
+    time.sleep(3)
+    xml = tree()
 shot('biblioteca')
+ok('se ve la biblioteca', find('Nuevo cuaderno', xml) is not None, xml[-600:])
 
 if tap('Dibujar') and tap('Colorear') and tap('Ballena'):
     time.sleep(5)
