@@ -21,7 +21,7 @@ Los cuadernos se guardan en el navegador del dispositivo donde los haces. No se 
 
 ## Instalar
 
-Abre la app en el navegador de la tablet y, en su menú, elige **Agregar a la pantalla de inicio** o **Instalar**. Si el navegador no tiene esa opción, la app funciona igual desde la pestaña, con pantalla completa en el menú del cuaderno.
+Abre [juanbuitrago-ing.github.io/Trazo](https://juanbuitrago-ing.github.io/Trazo/) en el navegador de la tablet y, en su menú, elige **Agregar a la pantalla de inicio** o **Instalar**. Si el navegador no tiene esa opción, la app funciona igual desde la pestaña, con pantalla completa en el menú del cuaderno.
 
 ## Letra a texto
 
