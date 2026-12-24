@@ -1,6 +1,6 @@
 import type { Shot } from '../lib/engine'
 
-const MS = 430
+const MS = 900
 
 let stop: (() => void) | null = null
 
@@ -24,16 +24,23 @@ export function turnLeaf(host: HTMLElement, dir: number, before: Shot | null, af
   const top = dir > 0 ? before : after()
   if (!top) return
   const under = dir > 0 ? null : put(host, before)
+  // Sombra que la hoja levantada deja sobre la de abajo.
+  const cast = document.createElement('div')
+  cast.className = 'leaf-cast'
+  cast.style.cssText = `left:${top.x}px;top:${top.y}px;width:${top.w}px;height:${top.h}px`
+  host.append(cast)
   const { leaf, shade } = put(host, top)
-  const o = { duration: MS, easing: dir > 0 ? 'cubic-bezier(.45, .05, .6, .9)' : 'cubic-bezier(.2, .5, .3, 1)', fill: 'both' as const }
+  const o = { duration: MS, easing: dir > 0 ? 'cubic-bezier(.45, .05, .5, .95)' : 'cubic-bezier(.35, .1, .3, 1)', fill: 'both' as const }
   const up = 'perspective(1900px) rotateY(-100deg)'
   const flat = 'perspective(1900px) rotateY(0)'
   leaf.animate(dir > 0 ? [{ transform: flat }, { transform: up }] : [{ transform: up }, { transform: flat }], o)
   shade.animate(dir > 0 ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 1 }, { opacity: 0 }], o)
+  cast.animate(dir > 0 ? [{ opacity: 1 }, { opacity: 0 }] : [{ opacity: 0 }, { opacity: 1 }], o)
   const end = () => {
     clearTimeout(t)
     host.removeEventListener('pointerdown', end, true)
     leaf.remove()
+    cast.remove()
     under?.leaf.remove()
     stop = null
   }

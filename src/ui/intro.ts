@@ -1,5 +1,5 @@
 /** Lo mínimo para que el libro se abra y las aves alcancen a salir. */
-const SHOW_MS = 1450
+const SHOW_MS = 3500
 
 /** Cierra la entrada de index.html cuando la app ya está lista. Un toque la salta. */
 export function endIntro() {
@@ -10,7 +10,7 @@ export function endIntro() {
     clearTimeout(t)
     if (el.classList.contains('listo')) return
     el.classList.add('listo')
-    setTimeout(() => el.remove(), 460)
+    setTimeout(() => el.remove(), 920)
   }
   // Cuenta desde que la animación se empezó a ver, no desde que cargó el código.
   const seen = Number(el.querySelector('.mesa')?.getAnimations?.()[0]?.currentTime ?? 0)

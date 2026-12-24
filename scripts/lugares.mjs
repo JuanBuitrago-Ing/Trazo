@@ -1,6 +1,7 @@
 // Dibuja las portadas de lugares de Colombia: `node scripts/lugares.mjs`.
 // Cada escena mide 300 x 400; el título ocupa la franja de abajo (y > 300).
 import { mkdirSync, writeFileSync } from 'node:fs'
+import { optimize } from 'svgo'
 import { birds, circ, cloud, f, foliage, frailejon, frond, g, glow, grad, grass, hill, lens, line, mist, mountain, palm, path, poly, range, rect, ripples, rnd, rough, smooth, stroke, symbol, use } from './trazos.mjs'
 
 const sky = (stops) => `<defs>${grad('cielo', stops)}</defs>` + rect(0, 0, 300, 400, 'url(#cielo)')
@@ -655,6 +656,6 @@ const only = process.argv.slice(2)
 for (const [id, draw] of Object.entries(LUGARES)) {
   if (only.length && !only.includes(id)) continue
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 400" width="600" height="800">${draw().flat(9).join('')}</svg>\n`
-  writeFileSync(new URL(`${id}.svg`, dir), svg)
+  writeFileSync(new URL(`${id}.svg`, dir), optimize(svg, { multipass: true, floatPrecision: 1 }).data)
   console.log(id, (svg.length / 1024).toFixed(1) + ' KB')
 }

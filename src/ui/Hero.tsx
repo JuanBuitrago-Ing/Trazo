@@ -2,9 +2,18 @@ import type { ComponentChildren } from 'preact'
 
 export type Ave = 'guacamaya' | 'tucan' | 'colibri' | 'condor' | 'gallito' | 'corocora'
 
-/** Las aves están dibujadas una sola vez, en index.html, para que salgan desde la entrada. */
-export const Bird = ({ n, class: c, flip }: { n: Ave; class?: string; flip?: boolean }) => (
-  <svg class={c} viewBox="0 0 120 100" aria-hidden="true"><use href={`#ave-${n}`} transform={flip ? 'translate(120) scale(-1 1)' : undefined} /></svg>
+/**
+ * Las aves están dibujadas una sola vez, en index.html, para que salgan desde la entrada.
+ * Cada ala es una capa aparte: así aletean sin volver a dibujar nada.
+ */
+export const Bird = ({ n, class: c = '', flip }: { n: Ave; class?: string; flip?: boolean }) => (
+  <span class={`ave ${n} ${flip ? 'izq' : ''} ${c}`} aria-hidden="true">
+    <span>
+      <svg class="ala" viewBox="0 0 120 100"><use href={`#ave-${n}-lejos`} /></svg>
+      <svg viewBox="0 0 120 100"><use href={`#ave-${n}`} /></svg>
+      <svg class="ala" viewBox="0 0 120 100"><use href={`#ave-${n}-ala`} /></svg>
+    </span>
+  </span>
 )
 
 const HOUR = new Date().getHours()
@@ -45,7 +54,7 @@ const Finca = () => (
 )
 
 const Chiva = () => (
-  <g class="chiva">
+  <svg class="chiva" viewBox="-70 -72 134 74" aria-hidden="true">
     <path d="M-62-14V-52H34V-38L52-34Q58-32 58-26V-14Z" fill="#e0483e" />
     <path d="M-66-52Q-66-57-60-57H34Q40-57 40-52Z" fill="#2f55d4" />
     <path d="M-60-24H58V-19H-60Z" fill="#ffc531" /><path d="M-60-29H56V-24H-60Z" fill="#1d8f5f" />
@@ -54,7 +63,7 @@ const Chiva = () => (
     <circle cx="-13" cy="-65" r="5" fill="#7bb83a" /><circle cx="-3" cy="-66" r="5" fill="#ffd447" />
     <path d="M52-27h6v5h-6z" fill="#fff3c4" />
     <g fill="#1a2238"><circle cx="-38" cy="-12" r="11" /><circle cx="34" cy="-12" r="11" /></g><g fill="#d3dbeb"><circle cx="-38" cy="-12" r="4.500" /><circle cx="34" cy="-12" r="4.500" /></g>
-  </g>
+  </svg>
 )
 
 /** Paisaje del eje cafetero, con la luz de la hora que sea. */
@@ -64,7 +73,6 @@ export function Hero({ children, menu }: { children: ComponentChildren; menu: bo
       <svg class="land" viewBox="0 0 1600 420" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
         {MOMENT === 'noche' && <path d="M210 190h.01M330 120h.01M450 205h.01M610 110h.01M735 175h.01M880 90h.01M985 190h.01M1090 110h.01M1290 200h.01M1400 120h.01M1500 180h.01M90 130h.01" stroke="#fff6d8" stroke-width="5" stroke-linecap="round" />}
         <circle cx="1180" cy="178" r="74" fill="var(--sun)" opacity=".22" /><circle cx="1180" cy="178" r="46" fill="var(--sun)" />
-        <g fill="var(--cloud)" class="clouds"><path d="M640 176c4-20 32-24 44-10c10-30 54-32 66-6c18-14 44-6 44 10c20 0 36 2 46 10H590c8-8 30-6 50-4Z" /><path d="M1330 226c3-15 24-18 33-8c8-22 40-24 50-4c13-10 33-4 33 8c15 0 27 1 34 7H1292c6-6 22-4 38-3Z" /></g>
         <path d="M0 300L150 236L280 284L430 206L540 262L690 196L800 158L868 200L960 252L1090 214L1230 270L1390 210L1500 258L1600 228V420H0Z" fill="var(--far)" />
         <path d="M800 158L742 180L760 190L778 182L796 198L816 184L838 197L856 193Z" fill="var(--snow)" />
         <path d="M0 330C130 270 270 274 400 312S660 280 800 270S1080 316 1220 288S1480 254 1600 292V420H0Z" fill="var(--mid)" />
@@ -76,9 +84,11 @@ export function Hero({ children, menu }: { children: ComponentChildren; menu: bo
         {range(9).map((i) => <Coffee key={i} x={90 + i * 40} y={344 + Math.sin(i) * 3} s={.7} />)}
         <path d="M0 384C260 360 520 372 800 378S1330 372 1600 362V420H0Z" fill="var(--road)" />
         <path d="M0 412H1600" stroke="var(--near)" stroke-width="20" />
-        <Chiva />
       </svg>
-      <Bird n="condor" class="cruza uno" /><Bird n="guacamaya" class="cruza dos" /><Bird n="corocora" class="cruza tres" flip />
+      <svg class="cloud una" viewBox="584 130 228 48" aria-hidden="true"><path d="M640 176c4-20 32-24 44-10c10-30 54-32 66-6c18-14 44-6 44 10c20 0 36 2 46 10H590c8-8 30-6 50-4Z" /></svg>
+      <svg class="cloud otra" viewBox="1286 190 194 40" aria-hidden="true"><path d="M1330 226c3-15 24-18 33-8c8-22 40-24 50-4c13-10 33-4 33 8c15 0 27 1 34 7H1292c6-6 22-4 38-3Z" /></svg>
+      <Chiva />
+      <Bird n="condor" class="vuela cruza uno" /><Bird n="guacamaya" class="vuela cruza dos" /><Bird n="corocora" class="vuela cruza tres" flip />
       <div class="hero-text">
         <p>{HELLO}</p>
         <h1>Trazo<svg viewBox="0 0 170 16" aria-hidden="true"><path d="M3 11C40 2 62 3 84 8S132 13 167 4" /></svg></h1>

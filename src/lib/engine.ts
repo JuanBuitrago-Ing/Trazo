@@ -65,6 +65,28 @@ const HISTORY_MAX = 120
 const PAD = 14
 
 /** Lienzo del editor: dibuja la página, recibe lápiz, dedo y ratón, y guarda la historia. */
+/** Lo que sobresale la sombra, en medidas de la hoja. */
+const SHADE_PAD = 56
+const shades = new Map<string, HTMLCanvasElement>()
+
+/** Sombra de la hoja. Difuminarla cuesta más que todo el papel, así que se hace una vez, en pequeño, y se estira. */
+function shade(w: number, h: number) {
+  const key = `${w}x${h}`
+  let c = shades.get(key)
+  if (c) return c
+  const k = 0.25
+  c = document.createElement('canvas')
+  c.width = Math.ceil((w + SHADE_PAD * 2) * k)
+  c.height = Math.ceil((h + SHADE_PAD * 2) * k)
+  const ctx = c.getContext('2d')!
+  ctx.shadowColor = 'rgba(12,22,52,.28)'
+  ctx.shadowBlur = 30 * k
+  ctx.shadowOffsetY = 9 * k
+  ctx.fillRect(SHADE_PAD * k, SHADE_PAD * k, w * k, h * k)
+  shades.set(key, c)
+  return c
+}
+
 /** Hoja copiada: dónde está en pantalla y dónde queda su lomo. */
 export interface Shot { canvas: HTMLCanvasElement; x: number; y: number; w: number; h: number; edge: number }
 
@@ -412,8 +434,10 @@ export class Engine {
   /** Copia de la hoja tal como se ve, para animarla. */
   shot(): Shot | null {
     if (!this.page || this.page.inf || !this.vw) return null
-    this.dirtyBase = true
+    // Solo se repinta si hace falta, y la copia va a menos resolución: nadie ve el detalle en movimiento.
+    if (this.base.style.transform) this.dirtyBase = true
     this.paint()
+    const k = Math.min(this.dpr, 1.5)
     const v = this.view
     const x = Math.max(0, v.x)
     const y = Math.max(0, v.y)
@@ -421,9 +445,9 @@ export class Engine {
     const h = Math.min(this.vh, v.y + this.page.h * v.s) - y
     if (w < 1 || h < 1) return null
     const canvas = document.createElement('canvas')
-    canvas.width = Math.round(w * this.dpr)
-    canvas.height = Math.round(h * this.dpr)
-    canvas.getContext('2d')!.drawImage(this.base, -x * this.dpr, -y * this.dpr)
+    canvas.width = Math.round(w * k)
+    canvas.height = Math.round(h * k)
+    canvas.getContext('2d')!.drawImage(this.base, x * this.dpr, y * this.dpr, w * this.dpr, h * this.dpr, 0, 0, canvas.width, canvas.height)
     return { canvas, x, y, w, h, edge: v.x }
   }
 
@@ -572,13 +596,11 @@ export class Engine {
     ctx.clearRect(0, 0, this.base.width, this.base.height)
     this.toView(ctx)
     if (!this.page.inf) {
-      ctx.save()
-      ctx.shadowColor = 'rgba(12,22,52,.28)'
-      ctx.shadowBlur = 26 * this.dpr
-      ctx.shadowOffsetY = 8 * this.dpr
+      const { w, h } = this.page
+      const m = SHADE_PAD
+      ctx.drawImage(shade(w, h), -m, -m, w + m * 2, h + m * 2)
       ctx.fillStyle = PAPERS[this.page.paper].bg
-      ctx.fillRect(0, 0, this.page.w, this.page.h)
-      ctx.restore()
+      ctx.fillRect(0, 0, w, h)
     }
     const [x0, y0] = this.toPage(0, 0)
     const [x1, y1] = this.toPage(this.vw, this.vh)
