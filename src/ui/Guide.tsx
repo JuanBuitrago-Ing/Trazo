@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { Band, Bird, type Ave } from './Hero'
 import { Icon } from './icons'
 import { Scene, type SceneId } from './scenes'
@@ -32,16 +32,24 @@ const TOPICS: Topic[] = [
     ],
   },
   {
-    id: 'dibujo', name: 'Dibujar', hint: 'Colorear, animar, calcar y más', ave: 'guacamaya', tone: 'rojo', steps: [
+    id: 'dibujo', name: 'Dibujar', hint: 'Colorear, calcar, mandalas y más', ave: 'guacamaya', tone: 'rojo', steps: [
       { id: 'colorear', title: 'Colorea dibujos de Colombia', text: 'En Dibujo, toca Colorear. Escoge uno de los 24 dibujos o usa una foto tuya, y toca cada espacio para pintarlo.' },
-      { id: 'vida', title: 'Dale vida a un dibujo', text: 'En Animar, escoge un personaje o encierra lo tuyo con el lazo. Toca Dar vida y elige cómo se mueve, o dibújale el camino.' },
-      { id: 'cuadros', title: 'Anima cuadro por cuadro', text: 'Dibuja, toca el más y cambia un poquito el dibujo. El cuadro anterior se ve clarito para guiarte. Con el botón rojo lo ves moverse.' },
       { id: 'balde', title: 'El balde y el gotero', text: 'El balde llena un espacio cerrado con un toque. El gotero copia cualquier color de tu dibujo.' },
       { id: 'calcar', title: 'Calca una foto', text: 'En Dibujo, toca Calcar y escoge la foto. Queda clarita debajo para repasarla, y al final se quita.' },
       { id: 'mandala', title: 'Mandalas y espejo', text: 'En Dibujo, toca Mandala. Dibujas un lado y el resto sale solo. Puedes escoger cuántas puntas quieres.' },
       { id: 'regla', title: 'Regla y perspectiva', text: 'Están en Ideas para dibujar, el botón de la paleta. Apoya el lápiz en la regla y la línea sale recta. La perspectiva te guía para hacer calles y cajas.' },
       { id: 'capas', title: 'Dibuja por capas', text: 'Como hojas transparentes, una sobre otra. Borras o pintas en una sin dañar las demás.' },
       { id: 'video', title: 'Mira tu dibujo hacerse solo', text: 'En Ideas para dibujar, escoge Video de tu dibujo. Lo ves trazo por trazo y lo puedes compartir.' },
+    ],
+  },
+  {
+    id: 'animar', name: 'Animar', hint: 'Dale vida a tus dibujos', ave: 'corocora', tone: 'cielo', steps: [
+      { id: 'animar', title: 'Empieza una animación', text: 'En Dibujo, toca Animar. Escoge un personaje listo, como la chiva o el colibrí, o empieza con tu propio dibujo.' },
+      { id: 'vida', title: 'Dale vida', text: 'Encierra el dibujo con el lazo, toca Dar vida y escoge cómo se mueve: salta, gira, late o pasea. Los cuadros se hacen solos.' },
+      { id: 'camino', title: 'Dibújale el camino', text: 'En Dar vida, escoge Seguir un camino y traza por dónde va a pasar.' },
+      { id: 'cuadros', title: 'Anima cuadro por cuadro', text: 'Dibuja, toca el más y haz el dibujo un poquito más adelante. El cuadro anterior se ve clarito para guiarte.' },
+      { id: 'fondo', title: 'El fondo se queda quieto', text: 'Toca Fondo, al comienzo de la tira, y dibuja ahí el paisaje. Se ve en todos los cuadros sin repetirlo.' },
+      { id: 'pelicula', title: 'Mírala y guárdala en video', text: 'Con el botón rojo la ves moverse. En Hacer video escoges si va lenta, normal o rápida, y la descargas o la compartes.' },
     ],
   },
   {
@@ -109,8 +117,9 @@ function Demo({ step }: { step: Step }) {
   )
 }
 
-export function Guide({ first, onClose }: { first: boolean; onClose(): void }) {
-  const [run, setRun] = useState<{ topics: Topic[]; i: number } | null>(null)
+/** Con `topic` se abre directo en ese tema, y al terminarlo se cierra. */
+export function Guide({ first, topic, onClose }: { first: boolean; topic?: string; onClose(): void }) {
+  const [run, setRun] = useState<{ topics: Topic[]; i: number } | null>(() => (topic ? { topics: TOPICS.filter((t) => t.id === topic), i: 0 } : null))
   const [seen, setSeen] = useState(() => load<Record<string, boolean>>('guia-temas', {}))
   const box = useRef<HTMLDivElement>(null)
   const steps = run?.topics.flatMap((t) => t.steps.map((s) => ({ s, t }))) ?? []
@@ -125,12 +134,12 @@ export function Guide({ first, onClose }: { first: boolean; onClose(): void }) {
       save('guia-temas', s)
     }
     if (next) setRun({ ...run, i: run.i + d })
-    else if (d > 0 && run.topics.length > 1) onClose()
+    else if (d > 0 && (topic || run.topics.length > 1)) onClose()
     else setRun(null)
   }
   const keys = useRef(go)
   keys.current = go
-  useEffect(() => {
+  useLayoutEffect(() => {
     const before = document.activeElement as HTMLElement | null
     box.current?.focus()
     const key = (e: KeyboardEvent) => {
@@ -179,7 +188,7 @@ export function Guide({ first, onClose }: { first: boolean; onClose(): void }) {
             {TOPICS.map((t) => (
               <li key={t.id}>
                 <button type="button" class={`topic ${t.tone}`} onClick={() => setRun({ topics: [t], i: 0 })}>
-                  <Bird n={t.ave} /><span><b>{t.name}</b><small>{t.hint}</small></span>{seen[t.id] && <span class="seen" role="img" aria-label="Ya lo viste"><Icon n="listo" /></span>}
+                  <Bird n={t.ave} /><span><b>{t.name}</b><small>{t.hint}</small></span>{seen[t.id] && <span class="seen" role="img" aria-label="Ya lo viste"><Icon n="listo" /></span>}{!first && !seen[t.id] && t.id === 'animar' && <em class="new">Nuevo</em>}
                 </button>
               </li>
             ))}

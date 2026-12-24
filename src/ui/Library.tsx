@@ -44,7 +44,7 @@ function when(t: number) {
 export const pdfFail = (e: unknown) =>
   e instanceof PdfError && e.kind === 'clave' ? 'Ese PDF tiene contraseña. Quítasela y vuelve a abrirlo.' : 'No se pudo abrir ese PDF'
 
-export function Library({ onOpen, onHelp }: { onOpen(n: Notebook, start?: Start): void; onHelp(): void }) {
+export function Library({ onOpen, onHelp }: { onOpen(n: Notebook, start?: Start): void; onHelp(topic?: string): void }) {
   const [list, setList] = useState<Notebook[] | null>(null)
   const [section, setSectionState] = useState<Section>(() => load('seccion', { en: 'notas' as Section }).en)
   const setSection = (en: Section) => {
@@ -168,12 +168,12 @@ export function Library({ onOpen, onHelp }: { onOpen(n: Notebook, start?: Start)
   return (
     <main class="library">
       <Hero menu={menu === 'main'}>
-        <Btn icon="ayuda" label="Cómo se usa" class="hero-help" onClick={onHelp} />
+        <Btn icon="ayuda" label="Cómo se usa" class="hero-help" onClick={() => onHelp()} />
         <div class="anchor hero-menu">
           <Btn icon="puntos" label="Más opciones" onClick={() => setMenu('main')} />
           {menu === 'main' && (
             <Menu class="right" onClose={() => setMenu(null)} items={[
-              { icon: 'ayuda', label: 'Cómo se usa Trazo', run: onHelp },
+              { icon: 'ayuda', label: 'Cómo se usa Trazo', run: () => onHelp() },
               { icon: 'abrir', label: 'Guardar copia de todo', run: () => live.length ? backup(live) : toast('Aún no tienes cuadernos') },
               { icon: 'restaurar', label: 'Abrir una copia', run: restore },
               ...(android ? [] : [{ icon: 'abrir', label: 'Descargar para Android', run: () => { location.href = 'Trazo.apk' } }]),
@@ -265,7 +265,7 @@ export function Library({ onOpen, onHelp }: { onOpen(n: Notebook, start?: Start)
         />
       )}
       {draw === 'animar' && (
-        <CastSheet title="¿Qué quieres animar?" blank onPick={(k) => void drawing(k ? { personaje: k } : undefined, 'animacion')} onClose={() => setDraw(null)} />
+        <CastSheet onHelp={() => onHelp('animar')} title="¿Qué quieres animar?" blank onPick={(k) => void drawing(k ? { personaje: k } : undefined, 'animacion')} onClose={() => setDraw(null)} />
       )}
       {draw === 'laminas' && <LaminaSheet onPick={(lamina) => void drawing({ lamina })} onPhoto={(foto) => void drawing({ foto })} onClose={() => setDraw(null)} />}
       {study && <Study title={study.title} cards={study.cards} mode="repaso" onGrade={(c) => void regrade(c)} onClose={() => { setStudy(null); void refresh() }} />}

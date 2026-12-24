@@ -47,9 +47,10 @@ export function MotionSheet({ onPick, onClose }: { onPick(m: Motion): void; onCl
 }
 
 /** Con qué empezar una animación, o qué agregarle. */
-export function CastSheet({ title, blank, onPick, onClose }: { title: string; blank?: boolean; onPick(key: string | null): void; onClose(): void }) {
+export function CastSheet({ title, blank, onHelp, onPick, onClose }: { title: string; blank?: boolean; onHelp?(): void; onPick(key: string | null): void; onClose(): void }) {
   return (
     <Sheet title={title} onClose={onClose} wide>
+      {onHelp && <button type="button" class="how" onClick={onHelp}><Icon n="ayuda" />Ver cómo se anima</button>}
       <div class="cast">
         {blank && <button type="button" class="own" onClick={() => onPick(null)}><Icon n="editar" /><b>Mi propio dibujo</b><span>Empiezas en una hoja en blanco</span></button>}
         {Object.entries(PERSONAJES).filter(([, s]) => !s.second).map(([k, s]) => (

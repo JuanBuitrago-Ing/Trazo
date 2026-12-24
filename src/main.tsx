@@ -11,13 +11,13 @@ import { endIntro, introEnd } from './ui/intro'
 import { Library } from './ui/Library'
 import { load, save, toast, Toasts } from './ui/shared'
 
-type GuideView = ComponentType<{ first: boolean; onClose(): void }>
+type GuideView = ComponentType<{ first: boolean; topic?: string; onClose(): void }>
 
 function App() {
   /** Guía de uso: se carga solo cuando se va a ver. */
-  const [guide, setGuide] = useState<{ View: GuideView; first: boolean } | null>(null)
-  const help = (first = false) => void import('./ui/Guide').then(
-    ({ Guide }) => setGuide({ View: Guide, first }),
+  const [guide, setGuide] = useState<{ View: GuideView; first: boolean; topic?: string } | null>(null)
+  const help = (first = false, topic?: string) => void import('./ui/Guide').then(
+    ({ Guide }) => setGuide({ View: Guide, first, topic }),
     () => first || toast('No se pudo abrir la guía. Recarga la página.'),
   )
   useEffect(() => {
@@ -26,8 +26,8 @@ function App() {
   const [open, setOpen] = useState<{ notebook: Notebook; start?: Start } | null>(null)
   return (
     <>
-      {open ? <Editor key={open.notebook.id} notebook={open.notebook} start={open.start} onHelp={() => help()} onClose={(n) => void closeBook(n, () => setOpen(null))} /> : <Library onHelp={() => help()} onOpen={(notebook, start) => void openBook(notebook, () => setOpen({ notebook, start }))} />}
-      {guide && <guide.View first={guide.first} onClose={() => { save('guia', { vista: true }); setGuide(null) }} />}
+      {open ? <Editor key={open.notebook.id} notebook={open.notebook} start={open.start} onHelp={(topic) => help(false, topic)} onClose={(n) => void closeBook(n, () => setOpen(null))} /> : <Library onHelp={(topic) => help(false, topic)} onOpen={(notebook, start) => void openBook(notebook, () => setOpen({ notebook, start }))} />}
+      {guide && <guide.View first={guide.first} topic={guide.topic} onClose={() => { save('guia', { vista: true }); setGuide(null) }} />}
       <Toasts />
     </>
   )

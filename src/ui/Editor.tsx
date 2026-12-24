@@ -87,7 +87,7 @@ export interface Start { lamina?: string; foto?: File; calcar?: File; simetria?:
 
 type Panel = 'paginas' | 'papel' | 'dibujar' | 'laminas' | 'video' | 'stickers' | 'exportar' | 'letra' | 'movimiento' | 'personajes' | null
 
-export function Editor({ notebook, start, onClose, onHelp }: { notebook: Notebook; start?: Start; onClose(n: Notebook): void; onHelp(): void }) {
+export function Editor({ notebook, start, onClose, onHelp }: { notebook: Notebook; start?: Start; onClose(n: Notebook): void; onHelp(topic?: string): void }) {
   const kind = kindOf(notebook)
   /** Las herramientas de dibujo y las de notas van aparte. */
   const art = kind !== 'notas'
@@ -1066,6 +1066,7 @@ export function Editor({ notebook, start, onClose, onHelp }: { notebook: Noteboo
             <Btn icon="puntos" label="Más opciones" onClick={() => setMenu(true)} />
             {menu && (
               <Menu class="right" onClose={() => setMenu(false)} items={[
+                ...(film ? [{ icon: 'pelicula', label: 'Cómo se anima', run: () => { closeText(); onHelp('animar') } }] : []),
                 { icon: 'ayuda', label: 'Cómo se usa Trazo', run: () => { closeText(); onHelp() } },
                 { icon: 'papel', label: 'Cambiar papel', run: changePaper },
                 { icon: 'capas', label: 'Capas', run: () => setSide('capas') },
