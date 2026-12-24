@@ -148,6 +148,7 @@ if tap('Dibujar') and tap('Colorear') and tap('Ballena'):
 
 log = sh('logcat -d -s AndroidRuntime:E chromium:W chromium:E')
 print(log[-3000:])
-ok('sin cierres inesperados', 'FATAL EXCEPTION' not in log)
+# uiautomator, el programa que lee la pantalla, a veces se cierra solo: aquí cuenta la app.
+ok('sin cierres inesperados', f'Process: {PKG}' not in log)
 print('FALLAS', failed)
 sys.exit(1 if failed else 0)
