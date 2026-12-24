@@ -7,6 +7,8 @@ import { createNotebook, duplicateNotebook, exportBackup, importBackup, notebook
 import { isDue } from '../lib/study'
 import { Cover, COVER_COLORS } from './covers'
 import { PLACES } from './lugares'
+import { DrawSheet, LaminaSheet } from './DrawSheet'
+import type { Start } from './Editor'
 import { Icon } from './icons'
 import { NotebookForm, type Draft } from './NotebookForm'
 import { Btn, Menu, pickFile, Sheet, toast, type MenuItem } from './shared'
@@ -34,13 +36,14 @@ function when(t: number) {
 export const pdfFail = (e: unknown) =>
   e instanceof PdfError && e.kind === 'clave' ? 'Ese PDF tiene contraseña. Quítasela y vuelve a abrirlo.' : 'No se pudo abrir ese PDF'
 
-export function Library({ onOpen }: { onOpen(n: Notebook): void }) {
+export function Library({ onOpen }: { onOpen(n: Notebook, start?: Start): void }) {
   const [list, setList] = useState<Notebook[] | null>(null)
   const [view, setView] = useState<View>('todos')
   const [q, setQ] = useState('')
   const [form, setForm] = useState<{ draft: Draft; edit?: Notebook } | null>(null)
   const [menu, setMenu] = useState<string | null>(null)
   const [busy, setBusy] = useState('')
+  const [draw, setDraw] = useState<'menu' | 'laminas' | null>(null)
   const [erase, setErase] = useState<Notebook | null>(null)
 
   /** Tarjetas de cada cuaderno que no está en la papelera. */
@@ -71,6 +74,11 @@ export function Library({ onOpen }: { onOpen(n: Notebook): void }) {
   const quick = async () => {
     const title = 'Nota del ' + new Date().toLocaleDateString('es-CO', { day: 'numeric', month: 'long' })
     onOpen(await createNotebook({ ...surprise(), title }))
+  }
+
+  const drawing = async (start?: Start) => {
+    const title = 'Dibujo del ' + new Date().toLocaleDateString('es-CO', { day: 'numeric', month: 'long' })
+    onOpen(await createNotebook({ ...surprise(), title, template: 'blanco', size: innerWidth > innerHeight ? 'panoramica' : 'vertical' }), start)
   }
 
   const openPdf = () => pickFile('application/pdf,.pdf', async (f) => {
@@ -139,6 +147,7 @@ export function Library({ onOpen }: { onOpen(n: Notebook): void }) {
         </h1>
         <div class="lib-actions">
           <Btn icon="rayo" label="Nota rápida" text class="soft" onClick={quick} />
+          <Btn icon="paleta" label="Dibujar" text class="soft" onClick={() => setDraw('menu')} />
           <Btn icon="pdf" label="Abrir PDF" text class="soft" onClick={openPdf} />
           <Btn icon="mas" label="Nuevo cuaderno" text class="solid" onClick={() => setForm({ draft: surprise() })} />
           <div class="anchor">
@@ -203,6 +212,17 @@ export function Library({ onOpen }: { onOpen(n: Notebook): void }) {
           }}
         />
       )}
+      {draw === 'menu' && (
+        <DrawSheet
+          title="¿Qué quieres dibujar?" tools={['blanco', 'colorear', 'calcar', 'simetria']} onClose={() => setDraw(null)}
+          onPick={(t) => {
+            if (t === 'colorear') setDraw('laminas')
+            else if (t === 'calcar') pickFile('image/*', (photo) => void drawing({ calcar: photo }))
+            else void drawing(t === 'simetria' ? { simetria: true } : undefined)
+          }}
+        />
+      )}
+      {draw === 'laminas' && <LaminaSheet onPick={(lamina) => void drawing({ lamina })} onPhoto={(foto) => void drawing({ foto })} onClose={() => setDraw(null)} />}
       {study && <Study title={study.title} cards={study.cards} mode="repaso" onGrade={(c) => void regrade(c)} onClose={() => { setStudy(null); void refresh() }} />}
       {busy && <div class="busy" role="status">{busy}</div>}
       {erase && (

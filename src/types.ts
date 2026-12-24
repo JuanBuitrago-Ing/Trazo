@@ -1,5 +1,5 @@
 export type InkTool = 'pluma' | 'boligrafo' | 'lapiz' | 'pincel' | 'acuarela' | 'resaltador'
-export type Tool = InkTool | 'goma' | 'lazo' | 'formas' | 'texto'
+export type Tool = InkTool | 'balde' | 'goma' | 'lazo' | 'formas' | 'texto'
 export type ShapeKind = 'linea' | 'flecha' | 'rect' | 'elipse' | 'triangulo'
 export type TextFont = 'normal' | 'cursiva' | 'mono'
 
@@ -16,6 +16,10 @@ export interface Layer {
   name: string
   visible: boolean
   opacity: number
+  /** No se puede dibujar ni borrar en ella. */
+  lock?: boolean
+  /** `calco`: foto para calcar. `lineas`: contorno de una lámina. */
+  role?: 'calco' | 'lineas'
 }
 
 /** Trazo a mano. `p` es una lista plana: x, y, presión, x, y, presión… */
@@ -60,10 +64,24 @@ export interface ImageEl extends Box {
   t: 'imagen'
   id: string
   src: string
+  /** La otra versión de una foto para calcar: solo líneas, o la original. */
+  alt?: string
+  /** `src` es la versión de solo líneas. */
+  lines?: boolean
+}
+
+/** Mancha del balde de pintura. Cada lista es un contorno x, y…; los de adentro son huecos. */
+export interface FillEl extends InLayer {
+  t: 'relleno'
+  id: string
+  c: string
+  p: number[][]
+  /** Pasadas de la goma en curso. Al soltar se vuelven parte del contorno. */
+  cuts?: { r: number; p: number[] }[]
 }
 
 /** Los elementos son inmutables: al cambiar uno se crea otro objeto. */
-export type El = Stroke | ShapeEl | TextEl | ImageEl
+export type El = Stroke | ShapeEl | TextEl | ImageEl | FillEl
 
 export type Template =
   | 'blanco' | 'rayado' | 'cuadros' | 'puntos' | 'cornell'

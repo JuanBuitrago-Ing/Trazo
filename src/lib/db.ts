@@ -72,7 +72,7 @@ export function assetsOf(p: Page): string[] {
   const own = ownImages(p.els)
   return p.bg ? [p.bg, ...own] : own
 }
-const ownImages = (els: El[]) => els.flatMap((e) => (e.t === 'imagen' && !e.src.startsWith('st:') ? [e.src] : []))
+const ownImages = (els: El[]) => els.flatMap((e) => (e.t === 'imagen' && !e.src.startsWith('st:') ? [e.src, ...(e.alt ? [e.alt] : [])] : []))
 export const cardAssets = (l: Card[]) => l.flatMap((c) => [c.q, c.a].flatMap((s) => ownImages(s.els ?? [])))
 
 /** Borra el cuaderno, sus páginas, sus tarjetas y las imágenes que nadie más usa. */

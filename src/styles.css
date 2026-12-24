@@ -369,12 +369,56 @@ input[type=color] { position: absolute; inset: 0; width: 100%; height: 100%; opa
 .keys input[type=password] { width: 100%; height: 48px; padding: 0 14px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--surface); }
 .keys .error { color: var(--red); font-weight: 600; }
 
+/* ---------- dibujar ---------- */
+
+.draw-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(172px, 1fr)); gap: 12px; }
+.draw-tiles button { display: flex; flex-direction: column; text-align: left; border-radius: 18px; background: var(--sunk); overflow: hidden; transition: transform .15s; }
+.draw-tiles button:active { transform: scale(.98); }
+.draw-tiles button.on { box-shadow: inset 0 0 0 3px var(--blue); }
+.draw-tiles svg { display: block; width: 100%; height: 112px; padding: 14px 0 6px; }
+.draw-tiles span { padding: 4px 16px 16px; color: var(--soft); line-height: 1.35; font-size: 15px; }
+.draw-tiles b { display: block; font-size: 18px; color: var(--ink); font-weight: 700; margin-bottom: 2px; }
+.laminas { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 18px 14px; }
+.laminas button { display: flex; flex-direction: column; gap: 8px; text-align: center; border-radius: 12px; min-width: 0; }
+.laminas img { display: block; width: 100%; aspect-ratio: 5 / 7; border-radius: 10px; background: #fff; box-shadow: 0 0 0 1.5px var(--line); }
+.laminas b { font-weight: 600; font-size: 15px; line-height: 1.3; }
+.laminas .own { justify-content: center; align-items: center; aspect-ratio: 5 / 7; padding: 14px; border: 2.5px dashed var(--blue); color: var(--blue-ink); }
+.laminas .own .icon { width: 38px; height: 38px; }
+.laminas .own span { font-size: 14px; line-height: 1.3; color: var(--soft); }
+
+.assists { position: absolute; z-index: 11; top: 66px; left: 0; right: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; padding: 0 8px; transition: opacity .2s; }
+.assists.quiet { opacity: .3; }
+.assist { pointer-events: auto; display: flex; align-items: center; gap: 4px; max-width: 100%; padding: 4px; border-radius: 16px; background: var(--surface); box-shadow: var(--shadow); font-weight: 600; font-size: 15px; animation: rise .18s; }
+.assist span { padding: 0 4px 0 10px; color: var(--soft); }
+.assist input[type=range] { width: 150px; min-width: 60px; }
+.pick-chip { min-width: 44px; height: 44px; padding: 0 14px; border-radius: 12px; font-weight: 650; white-space: nowrap; flex: none; }
+.pick-chip[aria-pressed=true], .pick-chip.solid { background: var(--blue); color: var(--on-blue); }
+.tool-hint { pointer-events: none; margin-bottom: 44px; padding: 8px 16px; border-radius: 12px; background: var(--ink); color: var(--paper); font-weight: 500; animation: rise .18s; max-width: calc(100% - 24px); }
+.tool-hint b { font-weight: 700; }
+.more.on { background: var(--blue); color: var(--on-blue); }
+
+.film { display: grid; gap: 12px; justify-items: center; }
+.film > * { width: 100%; }
+.film .film-box { width: auto; max-width: 100%; height: min(52vh, 560px); border-radius: 10px; overflow: hidden; box-shadow: 0 0 0 1.5px var(--line); background: #fff; }
+.film-box canvas { display: block; width: 100%; height: 100%; }
+.film-bar { height: 6px; border-radius: 3px; background: var(--sunk); overflow: hidden; }
+.film-bar i { display: block; height: 100%; width: 0; background: var(--red); }
+.film .seg { margin: 0; }
+.seg.three { grid-template-columns: 1fr 1fr 1fr; }
+.film p { color: var(--soft); text-align: center; }
+
 /* ---------- tamaños ---------- */
+
+/* En una tablet de 11 pulgadas la bandeja cabe al lado de las páginas. */
+@media (max-width: 1400px) { .tool { width: 45px; } .tray { padding: 0 10px; } .options { margin-left: 6px; padding-left: 8px; gap: 4px; } }
 
 /* Tablet vertical: colores y grosores suben a una segunda fila. */
 @media (max-width: 1020px) {
   .pager { top: 68px; bottom: auto; right: 10px; }
   .layers { top: 122px; }
+  .assists { top: 122px; }
+  .bar .draw-btn { padding: 0; }
+  .bar .draw-btn span { display: none; }
 }
 @media (max-width: 860px) and (min-height: 501px) {
   .tray { flex-direction: column-reverse; align-items: center; height: auto; padding: 0 10px; }
@@ -389,6 +433,7 @@ input[type=color] { position: absolute; inset: 0; width: 100%; height: 100%; opa
   .tool-pop { max-height: calc(100vh - 170px); overflow-y: auto; }
 }
 @media (max-width: 790px) { .bar .wide-only { display: none; } }
+@media (max-height: 500px) and (min-width: 700px) { .assists { top: 64px; } }
 @media (max-height: 500px) {
   .card { --row: 30px; padding: 34px 20px 14px; background-position: 0 24px; }
   .card::before { height: 24px; }
@@ -424,12 +469,21 @@ input[type=color] { position: absolute; inset: 0; width: 100%; height: 100%; opa
   .nb-form .primary { width: 100%; }
   .bar { grid-template-columns: minmax(0, 1fr) auto auto; padding: 0 2px; }
   .bar .live-pill { padding: 0 4px; gap: 5px; }
-  .bar .live-pill ~ [aria-label='Stickers'] { display: none; }
+  .bar .live-pill ~ [aria-label='Agregar imagen'] { display: none; }
   .bar .btn { min-width: 40px; }
   .tray { width: 100%; border-radius: 20px 20px 0 0; }
   .tool { width: 44px; }
   .ink { width: 34px; }
   .pages { grid-template-columns: minmax(0, 1fr); }
+  .draw-tiles { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .draw-tiles button { flex-direction: row; align-items: center; }
+  .draw-tiles svg { width: 112px; height: 84px; padding: 8px 0 8px 8px; flex: none; }
+  .draw-tiles span { padding: 8px 14px; }
+  .laminas { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .assist { gap: 0; font-size: 14px; }
+  .assist .btn { min-width: 38px; }
+  .pick-chip { padding: 0 9px; min-width: 38px; }
+  .assist input[type=range] { width: 90px; }
 }
 @media (max-width: 430px) { .lib-actions .with-text .icon { display: none; } .options .more { width: 32px; } .dots .ink { width: 31px; } .widths button { width: 32px; } }
 @media (prefers-reduced-motion: reduce) {

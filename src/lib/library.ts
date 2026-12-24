@@ -97,7 +97,7 @@ export async function importBackup(file: Blob): Promise<number> {
   const renew = (e: El) => {
     const own = ownImage(e)
     const rec = e.rec && ids.get(e.rec)
-    return { ...e, ...(own ? { src: ids.get(own) ?? own } : {}), ...(rec ? { rec } : {}) } as El
+    return { ...e, ...(own ? { src: ids.get(own) ?? own } : {}), ...(e.t === 'imagen' && e.alt ? { alt: ids.get(e.alt) ?? e.alt } : {}), ...(rec ? { rec } : {}) } as El
   }
   const side = (s: Side): Side => (s.els ? { els: s.els.map(renew) } : { text: s.text })
   for (const { info, pages, cards } of data.notebooks) {

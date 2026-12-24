@@ -4,15 +4,15 @@ import './styles.css'
 import { render } from 'preact'
 import { useState } from 'preact/hooks'
 import type { Notebook } from './types'
-import { Editor } from './ui/Editor'
+import { Editor, type Start } from './ui/Editor'
 import { Library } from './ui/Library'
 import { Toasts } from './ui/shared'
 
 function App() {
-  const [open, setOpen] = useState<Notebook | null>(null)
+  const [open, setOpen] = useState<{ notebook: Notebook; start?: Start } | null>(null)
   return (
     <>
-      {open ? <Editor key={open.id} notebook={open} onClose={() => setOpen(null)} /> : <Library onOpen={setOpen} />}
+      {open ? <Editor key={open.notebook.id} notebook={open.notebook} start={open.start} onClose={() => setOpen(null)} /> : <Library onOpen={(notebook, start) => setOpen({ notebook, start })} />}
       <Toasts />
     </>
   )

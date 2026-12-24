@@ -12,6 +12,9 @@ export function LayersPanel({ engine, layers, active, onClose }: { engine: Engin
   const i = layers.findIndex((l) => l.id === active)
   const patch = (id: string, p: Partial<Layer>) => layers.map((l) => (l.id === id ? { ...l, ...p } : l))
 
+  /** Siempre queda al menos una en la que se puede dibujar. */
+  const free = layers.filter((l) => !l.lock).length
+
   const add = () => {
     const l: Layer = { id: uid(), name: nextName(layers), visible: true, opacity: 1 }
     engine.setLayers([...layers.slice(0, i + 1), l, ...layers.slice(i + 1)], undefined, l.id)
@@ -46,6 +49,9 @@ export function LayersPanel({ engine, layers, active, onClose }: { engine: Engin
             {l.id === active
               ? <input id="nombre-capa" type="text" aria-label="Nombre de la capa" maxLength={24} value={l.name} onChange={(e) => engine.setLayers(patch(l.id, { name: e.currentTarget.value.trim() || l.name }))} />
               : <button type="button" class="pick" onClick={() => engine.setActive(l.id)}>{l.name}</button>}
+            {(l.lock || l.id === active) && (
+              <Btn icon={l.lock ? 'candado' : 'candadoNo'} label={l.lock ? `Desbloquear ${l.name}` : `Bloquear ${l.name}`} class={l.lock ? '' : 'off'} disabled={!l.lock && free < 2} onClick={() => engine.setLayers(patch(l.id, { lock: !l.lock }))} />
+            )}
           </li>
         ))}
       </ul>
@@ -63,8 +69,8 @@ export function LayersPanel({ engine, layers, active, onClose }: { engine: Engin
       <footer>
         <Btn icon="frente" label="Subir capa" disabled={i === layers.length - 1} onClick={() => move(1)} />
         <Btn icon="fondo" label="Bajar capa" disabled={i === 0} onClick={() => move(-1)} />
-        <button type="button" class="btn with-text" disabled={i === 0} onClick={merge}><Icon n="unir" /><span>Unir</span></button>
-        <Btn icon="basura" label="Eliminar capa" disabled={layers.length === 1} onClick={remove} />
+        <button type="button" class="btn with-text" disabled={i === 0 || !!layers[i].lock || !!layers[i - 1].lock} onClick={merge}><Icon n="unir" /><span>Unir</span></button>
+        <Btn icon="basura" label="Eliminar capa" disabled={layers.length === 1 || (!layers[i].lock && free < 2)} onClick={remove} />
       </footer>
     </aside>
   )

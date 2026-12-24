@@ -7,6 +7,8 @@ const DEFAULT: Layer[] = [{ id: BASE, name: 'Capa 1', visible: true, opacity: 1 
 
 /** Capas de abajo hacia arriba. */
 export const layersOf = (p: Pick<Page, 'layers'>): Layer[] => (p.layers?.length ? p.layers : DEFAULT)
+/** La de más arriba en la que se puede dibujar. */
+export const frontLayer = (l: Layer[]) => (l.filter((x) => !x.lock).pop() ?? l[l.length - 1]).id
 export const layerId = (e: El) => e.l ?? BASE
 export const inLayer = (els: El[], id: string) => els.filter((e) => layerId(e) === id)
 

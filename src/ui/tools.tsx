@@ -2,7 +2,15 @@ import type { Tool } from '../types'
 
 export const TOOL_NAMES: Record<Tool, string> = {
   pluma: 'Pluma', boligrafo: 'Bolígrafo', lapiz: 'Lápiz', pincel: 'Pincel', acuarela: 'Acuarela',
-  resaltador: 'Resaltador', goma: 'Goma', formas: 'Formas', lazo: 'Lazo', texto: 'Texto',
+  resaltador: 'Resaltador', balde: 'Balde de pintura', goma: 'Goma', formas: 'Formas', lazo: 'Lazo', texto: 'Texto',
+}
+
+/** Qué hace, en pocas palabras. Se ve un momento al elegirla. */
+export const TOOL_HINTS: Record<Tool, string> = {
+  pluma: 'aprieta para engrosar la línea', boligrafo: 'línea pareja, ideal para escribir', lapiz: 'para bocetos y sombras',
+  pincel: 'trazos gruesos con punta fina', acuarela: 'pasa dos veces para oscurecer', resaltador: 'marca sin tapar',
+  balde: 'toca un espacio y se pinta', goma: 'borra lo que toques', formas: 'arrastra para hacer la figura',
+  lazo: 'encierra algo para moverlo', texto: 'toca donde quieras escribir',
 }
 
 /** Cada herramienta es el objeto real, parado en la bandeja, con la punta del color elegido. */
@@ -78,6 +86,17 @@ function draw(tool: Tool, c: string) {
           <path d="M8 40H36V96H8Z" fill={c} />
           <path d="M8 40H13V96H8Z" fill="#fff" opacity=".45" />
           <path d="M8 62H36V84H8Z" fill="#fff" opacity=".8" />
+        </>
+      )
+    case 'balde':
+      return (
+        <>
+          <path d="M9 32C9 4 35 4 35 32" fill="none" stroke="#7d89a6" stroke-width="2.600" />
+          <path d="M5 34H39L36 96H8Z" fill="#c3ccde" />
+          <path d="M5 34H12L14 96H8Z" fill="#e4e9f3" />
+          <ellipse cx="22" cy="34" rx="17" ry="6.500" fill="#8d99b5" />
+          <ellipse cx="22" cy="34" rx="14.500" ry="5" fill={c} />
+          <path d="M25 37H37.500V56Q37.500 61 34.700 61T32 56V52Q32 49 30 49T28 52V68Q28 72 26 72T24 68V38Z" fill={c} />
         </>
       )
     case 'goma':

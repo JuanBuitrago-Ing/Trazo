@@ -1,4 +1,5 @@
 import type { Notebook, Page } from '../types'
+import { finished } from './calco'
 import { pageToCanvas } from './draw'
 import { holdImages } from './images'
 import { pageArea } from './view'
@@ -36,17 +37,20 @@ export async function deliver(blob: Blob, name: string, share: boolean): Promise
 }
 
 export async function pagePng(n: Notebook, page: Page, index: number) {
+  page = finished(page)
   const c = pageToCanvas(page, 2, await holdImages(page))
   const blob = await new Promise<Blob>((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error('png'))), 'image/png'))
   return { blob, name: `${clean(n.title)} - pagina ${index + 1}.png` }
 }
+
+export const videoName = (n: Notebook, type: string) => `${clean(n.title)} - video.${type.includes('mp4') ? 'mp4' : 'webm'}`
 
 export async function notebookPdf(n: Notebook, pages: Page[], progress: (i: number) => void) {
   const { jsPDF } = await import('jspdf')
   let pdf: InstanceType<typeof jsPDF> | undefined
   for (let i = 0; i < pages.length; i++) {
     progress(i + 1)
-    const p = pages[i]
+    const p = finished(pages[i])
     const area = pageArea(p)
     // 1000 unidades equivalen al ancho de una hoja A4. Un PDF admite hasta 14400 puntos por lado.
     const k = Math.min(0.59528, 14000 / Math.max(area.x1 - area.x0, area.y1 - area.y0))

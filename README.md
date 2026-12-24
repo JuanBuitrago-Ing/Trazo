@@ -4,10 +4,14 @@ Cuadernos para escribir a mano y dibujar en tablet, celular o computador. Sin cu
 
 ## Qué tiene
 
-- **Diez herramientas:** pluma, bolígrafo, lápiz, pincel, acuarela, resaltador, goma, formas, texto y lazo. La pluma, el lápiz y el pincel responden a la presión.
+- **Once herramientas:** pluma, bolígrafo, lápiz, pincel, acuarela, resaltador, balde de pintura, goma, formas, texto y lazo. La pluma, el lápiz y el pincel responden a la presión.
 - **Gestos:** dos dedos acercan y mueven la hoja, un toque con dos dedos deshace y con tres rehace. Cuando usas un lápiz, el dedo deja de dibujar y solo mueve la hoja.
 - **Figuras:** dibuja una línea, óvalo, rectángulo o triángulo y deja la punta quieta: se endereza sola.
 - **Letra a texto:** con el botón de la barra encendido, tu letra cambia a texto cuando haces una pausa. También puedes convertir lo que encierres con el lazo. Ver abajo.
+- **Colorear:** doce láminas de Colombia, o una foto tuya convertida en dibujo. Tocas un espacio y se pinta; el gotero copia cualquier color de la hoja.
+- **Calcar:** elige una foto y dibuja encima. Puedes ver solo sus líneas, moverla o esconderla, y al terminar queda solo tu dibujo.
+- **Mandala, regla y perspectiva:** ayudas que se ven mientras dibujas y no quedan en la hoja.
+- **Video de tu dibujo:** se hace solo, trazo por trazo, y se guarda para compartir.
 - **PDF:** abre un documento como cuaderno, o agrégalo a uno que ya tengas, y escribe encima.
 - **Capas:** hasta ocho por página, con opacidad. La goma y el lazo solo tocan la capa elegida.
 - **Hoja infinita:** para mapas mentales y dibujos sin borde.
@@ -45,9 +49,12 @@ npm run build    # versión final en dist/
 | `src/lib/engine.ts` | Lienzo: lápiz, dedo, zoom, selección e historia |
 | `src/lib/ink.ts` | Cómo se ve cada pincel |
 | `src/lib/geometry.ts` | Goma, lazo y reconocimiento de figuras |
+| `src/lib/fill.ts`, `guides.ts`, `lines.ts` | Balde, ayudas para dibujar y líneas de una foto |
+| `src/lib/timelapse.ts` | Video del dibujo |
 | `src/lib/layers.ts`, `pdf.ts` | Capas y lectura de PDF |
 | `src/lib/db.ts`, `library.ts` | Guardado y copias |
 | `src/ui/` | Pantallas |
+| `scripts/` | Dibujan las portadas y las láminas |
 
 Cada cambio en `main` se publica con GitHub Pages.
 

@@ -1,4 +1,4 @@
-import type { El, Layer, Page, ShapeEl, TextEl, TextFont } from '../types'
+import type { El, FillEl, Layer, Page, ShapeEl, TextEl, TextFont } from '../types'
 import { bounds, type Rect } from './geometry'
 import { getImage } from './images'
 import { drawStroke } from './ink'
@@ -103,6 +103,46 @@ function drawShape(ctx: CanvasRenderingContext2D, el: ShapeEl, color: string) {
   ctx.stroke()
 }
 
+const fillPaths = new WeakMap<number[][], Path2D>()
+let scratch: HTMLCanvasElement | null = null
+
+function drawFill(ctx: CanvasRenderingContext2D, el: FillEl, color: string) {
+  let path = fillPaths.get(el.p)
+  if (!path) {
+    path = new Path2D()
+    for (const r of el.p) {
+      path.moveTo(r[0], r[1])
+      for (let i = 2; i < r.length; i += 2) path.lineTo(r[i], r[i + 1])
+      path.closePath()
+    }
+    fillPaths.set(el.p, path)
+  }
+  if (!el.cuts) {
+    ctx.fillStyle = color
+    ctx.fill(path, 'evenodd')
+    return
+  }
+  // Mientras se borra, la goma recorta una copia aparte para no llevarse lo de abajo.
+  scratch ??= document.createElement('canvas')
+  scratch.width = ctx.canvas.width
+  scratch.height = ctx.canvas.height
+  const s = scratch.getContext('2d')!
+  s.setTransform(ctx.getTransform())
+  s.fillStyle = color
+  s.fill(path, 'evenodd')
+  s.globalCompositeOperation = 'destination-out'
+  s.lineCap = s.lineJoin = 'round'
+  for (const c of el.cuts) {
+    s.lineWidth = c.r * 2
+    s.beginPath()
+    s.moveTo(c.p[0], c.p[1])
+    for (let i = 2; i < c.p.length; i += 2) s.lineTo(c.p[i], c.p[i + 1])
+    s.stroke()
+  }
+  ctx.setTransform(1, 0, 0, 1, 0, 0)
+  ctx.drawImage(scratch, 0, 0)
+}
+
 type Images = (src: string) => HTMLImageElement | undefined
 
 export function drawEl(ctx: CanvasRenderingContext2D, el: El, dark: boolean, images: Images = getImage) {
@@ -112,6 +152,7 @@ export function drawEl(ctx: CanvasRenderingContext2D, el: El, dark: boolean, ima
   }
   ctx.save()
   if (el.t === 'texto') drawText(ctx, el, inkOn(el.c, dark))
+  else if (el.t === 'relleno') drawFill(ctx, el, inkOn(el.c, dark))
   else if (el.t === 'forma') drawShape(ctx, el, inkOn(el.c, dark))
   else {
     const img = images(el.src)

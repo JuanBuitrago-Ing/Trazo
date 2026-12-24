@@ -18,6 +18,7 @@ export function Btn(p: { icon?: string; label: string; text?: boolean; on?: bool
 export function Sheet({ title, onClose, children, wide }: { title: string; onClose(): void; children: ComponentChildren; wide?: boolean }) {
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
+    push(null)
     const before = document.activeElement as HTMLElement | null
     box.current?.focus()
     const esc = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
@@ -58,7 +59,7 @@ export function Menu({ items, onClose, class: cls }: { items: MenuItem[]; onClos
 }
 
 interface ToastData { text: string; action?: string; run?(): void; key: number }
-let push: (t: ToastData) => void = () => undefined
+let push: (t: ToastData | null) => void = () => undefined
 
 export const toast = (text: string, action?: string, run?: () => void) => push({ text, action, run, key: Date.now() })
 
@@ -67,8 +68,14 @@ export function Toasts() {
   push = set
   useEffect(() => {
     if (!t) return
-    const id = setTimeout(() => set(null), t.action ? 6500 : 3200)
-    return () => clearTimeout(id)
+    const id = setTimeout(() => set(null), t.action ? 6500 : 3800)
+    // Un consejo ya leído no debe tapar lo que se va a tocar.
+    const touched = () => Date.now() - t.key > 700 && set(null)
+    if (!t.action) window.addEventListener('pointerdown', touched, true)
+    return () => {
+      clearTimeout(id)
+      window.removeEventListener('pointerdown', touched, true)
+    }
   }, [t])
   return (
     <div class="toasts" role="status">

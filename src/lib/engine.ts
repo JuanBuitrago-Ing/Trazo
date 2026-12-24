@@ -1,9 +1,11 @@
 import type { El, InkTool, Layer, Page, ShapeEl, ShapeKind, Stroke, TextEl, Tool } from '../types'
 import { isInk, uid } from '../types'
 import { drawEl, drawPage } from './draw'
+import { inFill, outline, region, toPage as ringsToPage } from './fill'
 import { erase, hitTest, inLasso, recognize, round, transform, unionBounds, type Move, type Pt, type Rect } from './geometry'
-import { imagesOf, onImage } from './images'
-import { layerId, layersOf } from './layers'
+import { copies, copyEl, copyPoint, copyTransform, drawGuide, onRail, onRuler, railFor, RULER, rulerLength, settleAngle, type Copy, type Guide, type Rail } from './guides'
+import { getImage, imagesOf, onImage } from './images'
+import { frontLayer, layerId, layersOf } from './layers'
 import { PAPERS } from './paper'
 
 export interface ToolState {
@@ -26,7 +28,13 @@ export interface EngineEvents {
   change(els: El[], layers: Layer[]): void
   layers(layers: Layer[], active: string): void
   /** Se intentó escribir en una capa oculta. */
-  hiddenLayer(): void
+  hiddenLayer(locked: boolean): void
+  /** El balde no encontró un espacio cerrado. */
+  openArea(): void
+  /** Color escogido con el gotero. */
+  picked(color: string): void
+  /** Se movió una ayuda en la hoja. */
+  guide(g: Guide): void
   history(canUndo: boolean, canRedo: boolean): void
   selection(rect: Rect | null, count: number): void
   text(at: { x: number; y: number } | { el: TextEl }): void
@@ -40,11 +48,15 @@ export interface EngineEvents {
 interface View { s: number; x: number; y: number }
 interface Touch { x: number; y: number; x0: number; y0: number }
 type Drag =
-  | { k: 'ink'; stroke: Stroke; snapped: El | null; vx: number; vy: number; vt: number; pr: number; ax: number; ay: number }
+  | { k: 'ink'; stroke: Stroke; snapped: El | null; vx: number; vy: number; vt: number; pr: number; ax: number; ay: number; rail: Rail | null; seek: boolean }
   | { k: 'erase'; x: number; y: number; before: El[] }
   | { k: 'shape'; x: number; y: number; el: ShapeEl | null }
   | { k: 'lasso'; pts: Pt[] }
   | { k: 'move' | 'scale' | 'rotate'; x: number; y: number; m: Move }
+  | { k: 'fill'; x: number; y: number; moved: boolean }
+  | { k: 'pick'; x: number; y: number }
+  | { k: 'ruler'; x: number; y: number; spin: boolean; g: Extract<Guide, { k: 'regla' }> }
+  | { k: 'vanish'; i: number }
   | { k: 'text'; x: number; y: number; moved: boolean }
   | { k: 'pan'; x: number; y: number; x0: number; y0: number; t0: number }
 
@@ -96,6 +108,10 @@ export class Engine {
   /** Momento de la grabación en curso, para unirlo a lo que se escribe. */
   stamp: (() => { rec: string; at: number }) | null = null
   private replay: { rec: string; ms: number; done: number } | null = null
+  private guide: Guide | null = null
+  private twist: { a: number; mx: number; my: number; g: Extract<Guide, { k: 'regla' }> } | null = null
+  private picking = false
+  private pickedColor = ''
   /** Franja inferior que tapa la bandeja de herramientas. */
   inset = 96
 
@@ -143,7 +159,8 @@ export class Engine {
     this.page = page
     this.els = page.els
     this.layers = layersOf(page)
-    this.active = this.layers[this.layers.length - 1].id
+    this.active = frontLayer(this.layers)
+    if (this.guide?.k === 'simetria') this.guide = { ...this.guide, ...this.middle() }
     this.on.layers(this.layers, this.active)
     this.hist = hist
     this.selected.clear()
@@ -173,6 +190,195 @@ export class Engine {
   setState(s: ToolState) {
     if (s.tool !== this.state.tool && s.tool !== 'lazo') this.clearSelection()
     this.state = s
+  }
+
+  // ---------- ayudas ----------
+
+  /** Centro de la hoja, o de lo que se ve en una infinita. */
+  middle() {
+    if (!this.page.inf) return { cx: this.page.w / 2, cy: this.page.h / 2 }
+    const [cx, cy] = this.center()
+    return { cx, cy }
+  }
+
+  /** Zona visible, en medidas de la hoja. */
+  visible(): Rect {
+    const [x0, y0] = this.toPage(0, 0)
+    const [x1, y1] = this.toPage(this.vw, this.vh - this.inset)
+    return { x0, y0, x1, y1 }
+  }
+
+  get screen() {
+    return { w: this.vw, h: this.vh - this.inset }
+  }
+
+  setGuide(g: Guide | null) {
+    this.guide = g
+    this.dirtyLive = true
+    this.schedule()
+  }
+
+  setPicking(on: boolean) {
+    this.picking = on
+    if (on) this.clearSelection()
+  }
+
+  private moveGuide(g: Guide) {
+    this.guide = g
+    this.on.guide(g)
+  }
+
+  private mirrors(): Copy[] {
+    return this.guide?.k === 'simetria' ? copies(this.guide.n) : []
+  }
+
+  /** El elemento y sus copias. El id dice que se dibujaron juntos. */
+  private withCopies(el: El): El[] {
+    const g = this.guide
+    if (g?.k !== 'simetria') return [el]
+    return [el, ...this.mirrors().map((c, i) => copyEl(el, c, g.cx, g.cy, `${el.id}~${i}`))]
+  }
+
+  // ---------- balde y gotero ----------
+
+  /** Pinta el espacio que se tocó, o cambia el color del trazo que se tocó. */
+  pour(x: number, y: number) {
+    const { page } = this
+    if (!page.inf && (x < 0 || y < 0 || x >= page.w || y >= page.h)) return
+    const c = this.state.color
+    const top = this.mine().reverse().find((e) => e.t !== 'imagen' && !(e.t === 'trazo' && (e.tool === 'acuarela' || e.tool === 'resaltador')) && hitTest(e, x, y, 0))
+    if (top && top.t !== 'relleno') {
+      const group = top.id.split('~')[0]
+      const same = this.guide?.k === 'simetria' ? (e: El) => e.id.split('~')[0] === group : (e: El) => e === top
+      if (top.t !== 'imagen' && top.c !== c) this.commit(this.els.map((e) => (same(e) && e.t !== 'imagen' ? { ...e, c } : e)))
+      return
+    }
+    const v = this.visible()
+    const area = page.inf ? v : { x0: 0, y0: 0, x1: page.w, y1: page.h }
+    const w = area.x1 - area.x0
+    const h = area.y1 - area.y0
+    const k = Math.min(1.5, Math.sqrt(2.6e6 / (w * h)))
+    const cv = document.createElement('canvas')
+    cv.width = Math.ceil(w * k)
+    cv.height = Math.ceil(h * k)
+    const ctx = cv.getContext('2d', { willReadFrequently: true })!
+    ctx.fillStyle = PAPERS[page.paper].bg
+    ctx.fillRect(0, 0, cv.width, cv.height)
+    ctx.setTransform(k, 0, 0, k, -area.x0 * k, -area.y0 * k)
+    const bg = page.bg && getImage(page.bg)
+    if (bg) ctx.drawImage(bg, 0, 0, page.w, page.h)
+    // La foto que se está calcando no pone bordes.
+    drawPage(ctx, page, this.els, { view: area, scale: k, paper: false, layers: this.layers.filter((l) => l.role !== 'calco') })
+    const px = ctx.getImageData(0, 0, cv.width, cv.height).data
+    // Un hueco que casi no se ve en pantalla cuenta como cerrado, sin importar el zoom.
+    const gap = Math.max(4, Math.min(14, 7 / this.view.s))
+    const r = region(px, cv.width, cv.height, (x - area.x0) * k, (y - area.y0) * k, gap * k)
+    if (!r) return
+    if (page.inf && r.edge) return this.on.openArea()
+    const p = ringsToPage(outline(r.mask, cv.width, cv.height), k, area.x0, area.y0)
+    if (!p.length) return
+    const el: El = { t: 'relleno', id: uid(), l: this.active, c, p, ...this.stamp?.() }
+    const g = this.guide
+    // Una mancha que ya cubre el centro no necesita copias.
+    const all = g?.k === 'simetria'
+      ? [el, ...this.mirrors().flatMap((m, i) => {
+        const [mx, my] = copyPoint(m, g.cx, g.cy, x, y)
+        return inFill(el, mx, my) ? [] : [copyEl(el, m, g.cx, g.cy, `${el.id}~${i}`)]
+      })]
+      : [el]
+    // Pintar de nuevo el mismo espacio reemplaza la mancha en vez de acumularla.
+    const old = new Set<string>()
+    if (top) {
+      const group = top.id.split('~')[0]
+      const a = unionBounds([top])!
+      const b = unionBounds([el])!
+      const close = Math.abs(a.x0 - b.x0) + Math.abs(a.y0 - b.y0) + Math.abs(a.x1 - b.x1) + Math.abs(a.y1 - b.y1) < 8
+      if (close) for (const e of this.els) if (all.length > 1 ? e.id.split('~')[0] === group : e === top) old.add(e.id)
+    }
+    const rest = this.els.filter((e) => !old.has(e.id))
+    // Debajo de los trazos de la capa, para que las líneas queden nítidas.
+    let at = rest.findIndex((e) => layerId(e) === this.active && e.t !== 'relleno' && e.t !== 'imagen')
+    const last = rest.reduce((n, e, i) => (layerId(e) === this.active && e.t === 'relleno' ? i : n), -1)
+    if (last >= 0) at = last + 1
+    if (at < 0) at = rest.length
+    this.commit([...rest.slice(0, at), ...all, ...rest.slice(at)])
+  }
+
+  /** Vuelve parte del contorno lo que la goma le quitó a cada mancha. */
+  private bake(els: El[]): El[] {
+    return els.flatMap((e) => {
+      if (e.t !== 'relleno' || !e.cuts) return [e]
+      const b = unionBounds([e])!
+      const w = b.x1 - b.x0 + 4
+      const h = b.y1 - b.y0 + 4
+      const k = Math.min(2, Math.sqrt(2e6 / (w * h)))
+      const cv = document.createElement('canvas')
+      cv.width = Math.ceil(w * k)
+      cv.height = Math.ceil(h * k)
+      const ctx = cv.getContext('2d', { willReadFrequently: true })!
+      ctx.setTransform(k, 0, 0, k, (2 - b.x0) * k, (2 - b.y0) * k)
+      drawEl(ctx, e, false)
+      const px = ctx.getImageData(0, 0, cv.width, cv.height).data
+      const m = new Uint8Array(cv.width * cv.height)
+      for (let i = 0; i < m.length; i++) m[i] = px[i * 4 + 3] > 127 ? 1 : 0
+      const p = ringsToPage(outline(m, cv.width, cv.height), k, b.x0 - 2, b.y0 - 2)
+      const { cuts: _, ...rest } = e
+      return p.length ? [{ ...rest, p }] : []
+    })
+  }
+
+  private sampler = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!
+
+  /** Color que se ve en un punto de la pantalla. */
+  private colorAt(x: number, y: number) {
+    const c = this.sampler
+    c.canvas.width = c.canvas.height = 1
+    const [px, py] = [Math.round(x * this.dpr), Math.round(y * this.dpr)]
+    c.drawImage(this.base, -px, -py)
+    if (this.split) c.drawImage(this.top, -px, -py)
+    const d = c.getImageData(0, 0, 1, 1).data
+    return d[3] < 250 ? '' : '#' + [d[0], d[1], d[2]].map((n) => n.toString(16).padStart(2, '0')).join('')
+  }
+
+  /** Lupa del gotero, arriba del dedo para que no la tape. */
+  private paintLoupe(x: number, y: number) {
+    const ctx = this.lctx
+    const R = 46
+    const up = y > R * 2 + 30
+    const cy = up ? y - R - 26 : y + R + 34
+    const cx = Math.max(R + 6, Math.min(this.vw - R - 6, x))
+    const d = this.dpr
+    ctx.save()
+    ctx.setTransform(d, 0, 0, d, 0, 0)
+    ctx.beginPath()
+    ctx.arc(cx, cy, R, 0, 7)
+    ctx.fillStyle = '#cfd6e4'
+    ctx.fill()
+    ctx.clip()
+    ctx.imageSmoothingEnabled = false
+    const n = 11
+    for (const c of this.split ? [this.base, this.top] : [this.base]) {
+      ctx.drawImage(c, (x - n / 2) * d, (y - n / 2) * d, n * d, n * d, cx - R, cy - R, R * 2, R * 2)
+    }
+    ctx.restore()
+    ctx.save()
+    ctx.setTransform(d, 0, 0, d, 0, 0)
+    ctx.lineWidth = 12
+    ctx.strokeStyle = this.pickedColor || '#cfd6e4'
+    ctx.beginPath()
+    ctx.arc(cx, cy, R, 0, 7)
+    ctx.stroke()
+    ctx.lineWidth = 2.5
+    ctx.strokeStyle = '#fff'
+    for (const r of [R + 7, R - 7]) {
+      ctx.beginPath()
+      ctx.arc(cx, cy, r, 0, 7)
+      ctx.stroke()
+    }
+    ctx.strokeStyle = '#1a2238'
+    ctx.lineWidth = 1.5
+    ctx.strokeRect(cx - 4, cy - 4, 8, 8)
+    ctx.restore()
   }
 
   // ---------- vista ----------
@@ -379,11 +585,29 @@ export class Engine {
     this.toView(ctx)
     ctx.save()
     this.clip(ctx)
-    if (d?.k === 'ink') drawEl(ctx, d.snapped ?? d.stroke, dark)
-    if (d?.k === 'shape' && d.el) drawEl(ctx, d.el, dark)
+    const now = d?.k === 'ink' ? d.snapped ?? d.stroke : d?.k === 'shape' ? d.el : null
+    if (now) {
+      drawEl(ctx, now, dark)
+      const g = this.guide
+      if (g?.k === 'simetria') {
+        for (const c of this.mirrors()) {
+          ctx.save()
+          copyTransform(ctx, c, g.cx, g.cy)
+          drawEl(ctx, now, dark)
+          ctx.restore()
+        }
+      }
+    }
     if (this.move) for (const el of this.els) if (this.selected.has(el.id)) drawEl(ctx, transform(el, this.move), dark)
     ctx.restore()
     const px = 1 / this.view.s
+    // Con una acuarela en curso el lienzo se mezcla; la guía vuelve al soltar.
+    if (this.guide) {
+      drawGuide(ctx, this.guide, { dpr: this.dpr, view: this.view, vw: this.vw, vh: this.vh, page: this.page.inf ? null : this.page, dark })
+      this.toView(ctx)
+    }
+    if (d?.k === 'pick') this.paintLoupe(d.x, d.y)
+    this.toView(ctx)
     if (d?.k === 'erase') {
       ctx.beginPath()
       ctx.arc(d.x, d.y, this.eraserRadius(), 0, 7)
@@ -531,7 +755,7 @@ export class Engine {
 
   private changed() {
     this.page = { ...this.page, els: this.els, layers: this.layers }
-    if (!this.layers.some((l) => l.id === this.active)) this.active = this.layers[this.layers.length - 1].id
+    if (!this.layers.some((l) => l.id === this.active)) this.active = frontLayer(this.layers)
     this.on.change(this.els, this.layers)
     this.on.layers(this.layers, this.active)
     this.emitHistory()
@@ -557,8 +781,11 @@ export class Engine {
   undo = () => this.travel(this.hist.undo, this.hist.redo)
   redo = () => this.travel(this.hist.redo, this.hist.undo)
 
+  /** Quita lo dibujado. Las líneas de una lámina y la foto de calcar se quedan. */
   clearPage() {
-    if (this.els.length) this.commit([])
+    const kept = new Set(this.layers.filter((l) => l.lock).map((l) => l.id))
+    const rest = this.els.filter((e) => kept.has(layerId(e)))
+    if (rest.length < this.els.length) this.commit(rest)
     this.clearSelection()
   }
 
@@ -639,7 +866,7 @@ export class Engine {
 
   private fingerDraws() {
     const { finger, tool } = this.state
-    if (tool === 'lazo' || tool === 'texto') return true
+    if (tool === 'lazo' || tool === 'texto' || tool === 'balde' || this.picking) return true
     return finger === 'si' || (finger === 'auto' && !this.penSeen)
   }
 
@@ -656,9 +883,14 @@ export class Engine {
       this.touches.set(e.pointerId, { x, y, x0: x, y0: y })
       this.tap.n = Math.max(this.tap.n, this.touches.size)
       if (this.touches.size === 1) {
-        if (this.fingerDraws()) this.begin(e, x, y)
+        if (this.fingerDraws() || this.onGuide(x, y)) this.begin(e, x, y)
         else this.start({ k: 'pan', x, y, x0: x, y0: y, t0: e.timeStamp }, e)
+      } else if (this.drag?.k === 'ruler' && this.touches.size === 2) {
+        const [a, b] = [...this.touches.values()]
+        this.end()
+        this.twist = { a: Math.atan2(b.y - a.y, b.x - a.x), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, g: this.guide as Extract<Guide, { k: 'regla' }> }
       } else {
+        this.twist = null
         this.abort()
         this.startPinch()
       }
@@ -690,8 +922,47 @@ export class Engine {
     this.schedule()
   }
 
+  /** Se tocó la regla o un punto de fuga. */
+  private onGuide(x: number, y: number): 'ruler' | 'spin' | number | null {
+    const g = this.guide
+    if (g?.k === 'regla') {
+      const { u, v } = onRuler(g, x, y)
+      const half = rulerLength(this.vw) / 2
+      if (Math.abs(u) > half || Math.abs(v) > RULER.half) return null
+      return Math.abs(Math.abs(u) - (half - 34)) < 24 ? 'spin' : 'ruler'
+    }
+    if (g?.k === 'perspectiva') {
+      const i = g.pts.findIndex((p) => Math.hypot(p[0] * this.view.s + this.view.x - x, p[1] * this.view.s + this.view.y - y) < 24)
+      return i < 0 ? null : i
+    }
+    return null
+  }
+
+  /** Borde de la regla en el que se apoya un trazo que empieza ahí. */
+  private edgeRail(e: PointerEvent, x: number, y: number): Rail | null {
+    const g = this.guide
+    if (g?.k !== 'regla') return null
+    const { u, v } = onRuler(g, x, y)
+    if (Math.abs(u) > rulerLength(this.vw) / 2) return null
+    const out = Math.abs(v) - RULER.half
+    // Con el lápiz también vale caer un poco adentro; el dedo ahí mueve la regla.
+    if (out > RULER.near || out < (e.pointerType === 'touch' ? 0 : -12)) return null
+    const side = Math.sign(v) * (RULER.half + (this.state.size * this.view.s) / 2)
+    const [rx, ry] = this.toPage(g.x - Math.sin(g.a) * side, g.y + Math.cos(g.a) * side)
+    return { x: rx, y: ry, dx: Math.cos(g.a), dy: Math.sin(g.a) }
+  }
+
   private begin(e: PointerEvent, x: number, y: number) {
     const [px, py] = this.toPage(x, y)
+    if (this.picking) {
+      this.pickedColor = this.colorAt(x, y)
+      this.start({ k: 'pick', x, y }, e)
+      return
+    }
+    const rail = isInk(this.state.tool) ? this.edgeRail(e, x, y) : null
+    const grab = rail ? null : this.onGuide(x, y)
+    if (typeof grab === 'number') return this.start({ k: 'vanish', i: grab }, e)
+    if (grab) return this.start({ k: 'ruler', x, y, spin: grab === 'spin', g: this.guide as Extract<Guide, { k: 'regla' }> }, e)
     // El botón lateral o la goma del lápiz borran sin cambiar de herramienta.
     const { tool } = e.pointerType === 'pen' && e.buttons & 34 ? { tool: 'goma' as Tool } : this.state
     if (this.selected.size) {
@@ -713,15 +984,17 @@ export class Engine {
       this.clearSelection()
       if (tool !== 'lazo') return
     }
-    if (!this.current().visible) {
-      this.on.hiddenLayer()
+    if (!this.current().visible || this.current().lock) {
+      this.on.hiddenLayer(!!this.current().lock)
       return
     }
     if (isInk(tool)) {
       const pr = e.pointerType === 'pen' ? this.pressure(e) : 0.45
-      const stroke: Stroke = { t: 'trazo', id: uid(), l: this.active, tool, c: this.state.color, w: this.state.size, p: [round(px), round(py), round(pr)] }
-      this.start({ k: 'ink', stroke, snapped: null, vx: x, vy: y, vt: e.timeStamp, pr, ax: x, ay: y }, e)
-    } else if (tool === 'goma') {
+      const stroke: Stroke = { t: 'trazo', id: uid(), l: this.active, tool, c: this.state.color, w: this.state.size, p: [...(rail ? onRail(rail, px, py) : [px, py]).map(round), round(pr)] }
+      const seek = this.guide?.k === 'perspectiva' && this.guide.snap
+      this.start({ k: 'ink', stroke, snapped: null, vx: x, vy: y, vt: e.timeStamp, pr, ax: x, ay: y, rail, seek }, e)
+    } else if (tool === 'balde') this.start({ k: 'fill', x, y, moved: false }, e)
+    else if (tool === 'goma') {
       this.start({ k: 'erase', x: px, y: py, before: this.els }, e)
       this.eraseTo(px, py)
     } else if (tool === 'formas') this.start({ k: 'shape', x: px, y: py, el: null }, e)
@@ -747,6 +1020,18 @@ export class Engine {
       t.x = x
       t.y = y
       if (Math.hypot(x - t.x0, y - t.y0) > 14) this.tap.moved = true
+    }
+    if (this.twist) {
+      if (!t || this.touches.size < 2) return
+      const [a, b] = [...this.touches.values()]
+      const { g, mx, my } = this.twist
+      const spin = Math.atan2(b.y - a.y, b.x - a.x) - this.twist.a
+      const [cx, cy] = [(a.x + b.x) / 2, (a.y + b.y) / 2]
+      const [ox, oy] = [g.x - mx, g.y - my]
+      this.moveGuide({ ...g, a: settleAngle(g.a + spin), x: cx + ox * Math.cos(spin) - oy * Math.sin(spin), y: cy + ox * Math.sin(spin) + oy * Math.cos(spin) })
+      this.dirtyLive = true
+      this.schedule()
+      return
     }
     if (this.pinch) {
       if (!t || this.touches.size < 2) return
@@ -778,7 +1063,7 @@ export class Engine {
           drag.ax = x
           drag.ay = y
           clearTimeout(this.hold)
-          if (!drag.snapped) this.hold = window.setTimeout(() => this.snap(drag), HOLD_MS)
+          if (!drag.snapped && !drag.rail && !drag.seek) this.hold = window.setTimeout(() => this.snap(drag), HOLD_MS)
         }
         break
       }
@@ -825,6 +1110,27 @@ export class Engine {
         drag.m = this.move = { ...drag.m, r }
         break
       }
+      case 'pick':
+        drag.x = x
+        drag.y = y
+        this.pickedColor = this.colorAt(x, y) || this.pickedColor
+        break
+      case 'ruler': {
+        const { g } = drag
+        if (drag.spin) {
+          // Gira alrededor del centro, siguiendo la mano.
+          const d = Math.atan2(y - g.y, x - g.x) - Math.atan2(drag.y - g.y, drag.x - g.x)
+          this.moveGuide({ ...g, a: settleAngle(g.a + d) })
+        } else this.moveGuide({ ...g, x: Math.max(20, Math.min(this.vw - 20, g.x + x - drag.x)), y: Math.max(20, Math.min(this.vh - this.inset, g.y + y - drag.y)) })
+        break
+      }
+      case 'vanish': {
+        const g = this.guide as Extract<Guide, { k: 'perspectiva' }>
+        // Las dos fugas comparten el horizonte.
+        this.moveGuide({ ...g, pts: g.pts.map((p, i) => [i === drag.i ? px : p[0], py]) })
+        break
+      }
+      case 'fill':
       case 'text':
         if (Math.hypot(x - drag.x, y - drag.y) > 12) drag.moved = true
     }
@@ -846,7 +1152,14 @@ export class Engine {
     d.vx = x
     d.vy = y
     d.vt = e.timeStamp
-    const [px, py] = this.toPage(x, y)
+    let [px, py] = this.toPage(x, y)
+    if (d.seek && this.guide?.k === 'perspectiva') {
+      const [sx, sy] = d.stroke.p
+      if (Math.hypot(px - sx, py - sy) * this.view.s < 12) return
+      d.rail = railFor(this.guide, sx, sy, px, py)
+      d.seek = false
+    }
+    if (d.rail) [px, py] = onRail(d.rail, px, py)
     d.stroke.p.push(round(px), round(py), round(d.pr))
     // Objeto nuevo en cada paso: el contorno se guarda en caché por objeto.
     d.stroke = { ...d.stroke }
@@ -875,7 +1188,11 @@ export class Engine {
   private eraseTo(x: number, y: number) {
     const d = this.drag as Extract<Drag, { k: 'erase' }>
     const mine = this.mine()
-    const next = erase(mine, d.x, d.y, x, y, this.eraserRadius(), this.state.eraserWhole)
+    let next = erase(mine, d.x, d.y, x, y, this.eraserRadius(), this.state.eraserWhole)
+    const g = this.guide
+    if (g?.k === 'simetria') {
+      for (const c of this.mirrors()) next = erase(next, ...copyPoint(c, g.cx, g.cy, d.x, d.y), ...copyPoint(c, g.cx, g.cy, x, y), this.eraserRadius(), this.state.eraserWhole)
+    }
     if (next !== mine) {
       this.els = mine.length === this.els.length ? next : [...this.els.filter((e) => layerId(e) !== this.active), ...next]
       this.dirtyBase = true
@@ -887,6 +1204,10 @@ export class Engine {
   private up = (e: PointerEvent) => {
     if (e.pointerType === 'pen') this.penAt = e.timeStamp
     const wasTouch = this.touches.delete(e.pointerId)
+    if (this.twist) {
+      if (!this.touches.size) this.twist = null
+      return
+    }
     if (this.pinch) {
       if (this.touches.size < 2) this.pinch = null
       if (!this.touches.size) this.multiTap(e.timeStamp)
@@ -928,18 +1249,24 @@ export class Engine {
         break
       }
       case 'ink':
-        this.append(d.snapped ?? d.stroke)
-        if (!d.snapped) this.on.stroke(d.stroke)
+        this.append(this.withCopies(d.snapped ?? d.stroke))
+        if (!d.snapped && this.guide?.k !== 'simetria') this.on.stroke(d.stroke)
         break
       case 'erase':
         if (this.els !== d.before) {
-          const after = this.els
+          const after = this.bake(this.els)
           this.els = d.before
           this.commit(after)
         }
         break
       case 'shape':
-        if (d.el) this.append(d.el)
+        if (d.el) this.append(this.withCopies(d.el))
+        break
+      case 'fill':
+        if (!d.moved) this.pour(...this.toPage(d.x, d.y))
+        break
+      case 'pick':
+        if (this.pickedColor) this.on.picked(this.pickedColor)
         break
       case 'lasso': {
         const len = d.pts.length
@@ -975,18 +1302,18 @@ export class Engine {
     }
   }
 
-  /** Agrega un elemento pintándolo encima, sin redibujar toda la página. */
-  private append(el: El) {
-    if (this.stamp) el = { ...el, ...this.stamp() }
+  /** Agrega elementos pintándolos encima, sin redibujar toda la página. */
+  private append(list: El[]) {
+    if (this.stamp) list = list.map((el) => ({ ...el, ...this.stamp!() }))
     const clean = !this.dirtyBase && !this.base.style.transform && this.current().opacity === 1 && (this.split || !this.covered())
-    this.commit([...this.els, el])
+    this.commit([...this.els, ...list])
     if (!clean) return
     this.dirtyBase = false
     const ctx = this.bctx
     this.toView(ctx)
     ctx.save()
     this.clip(ctx)
-    drawEl(ctx, el, PAPERS[this.page.paper].dark)
+    for (const el of list) drawEl(ctx, el, PAPERS[this.page.paper].dark)
     ctx.restore()
     this.paintLive()
     this.dirtyLive = false
@@ -994,7 +1321,7 @@ export class Engine {
 
   private cancel = (e: PointerEvent) => {
     this.touches.delete(e.pointerId)
-    if (this.touches.size < 2) this.pinch = null
+    if (this.touches.size < 2) this.pinch = this.twist = null
     if (e.pointerId !== this.dragId || !this.drag) return
     // Si el sistema interrumpe un trazo ya avanzado, se conserva.
     if (this.drag.k === 'ink' && this.drag.stroke.p.length > 24) this.finish(e)
@@ -1024,7 +1351,7 @@ export class Engine {
   }
 }
 
-export const DEFAULT_COLORS: Record<InkTool | 'formas' | 'texto', string> = {
+export const DEFAULT_COLORS: Record<InkTool | 'balde' | 'formas' | 'texto', string> = {
   pluma: '#1a2238', boligrafo: '#2f55d4', lapiz: '#4a4f5c', pincel: '#e0483e',
-  acuarela: '#2a9d9a', resaltador: '#ffe14d', formas: '#1a2238', texto: '#1a2238',
+  acuarela: '#2a9d9a', resaltador: '#ffe14d', balde: '#ffc531', formas: '#1a2238', texto: '#1a2238',
 }

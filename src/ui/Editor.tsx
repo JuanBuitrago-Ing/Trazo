@@ -4,12 +4,15 @@ import { uid } from '../types'
 import { clock, Player, Recorder, type MicFail } from '../lib/audio'
 import { deleteAsset, deletePage, getCards, getPages, putCards, putNotebook, putPage } from '../lib/db'
 import { FONTS, inkOn, pageToCanvas, textHeight } from '../lib/draw'
+import { addCalco, calcoOf, removeCalco } from '../lib/calco'
 import { DEFAULT_COLORS, Engine, newHistory, type History, type ToolState } from '../lib/engine'
 import { deliver, notebookPdf, pagePng } from '../lib/export'
 import type { Rect } from '../lib/geometry'
+import { newPerspective, type Guide } from '../lib/guides'
 import { imagesOf, onImage } from '../lib/images'
 import { blankPage, storeImage } from '../lib/library'
-import { layersOf } from '../lib/layers'
+import { BASE, layersOf } from '../lib/layers'
+import { photoLines, sheetLines } from '../lib/lines'
 import { PAPERS } from '../lib/paper'
 import { importPdf } from '../lib/pdf'
 import { FAIL_TEXT, getKeys, RecognitionError, recognizeText } from '../lib/recognize'
@@ -17,16 +20,21 @@ import { filled } from '../lib/study'
 import { straighten } from '../lib/straighten'
 import { STICKERS, stickerUrl } from '../lib/stickers'
 import { ENDLESS, pageArea } from '../lib/view'
+import { hasDrawing } from '../lib/timelapse'
 import { typeset } from '../lib/typeset'
+import { CalcoBar, GuideBar } from './AssistBar'
 import { AudioPanel } from './AudioPanel'
 import { CardsPanel, EXAMPLE, type CardDraft } from './CardsPanel'
+import { DrawSheet, LaminaSheet, type DrawTool } from './DrawSheet'
 import { HandToText } from './HandToText'
+import { LAMINAS } from './laminas'
 import { LayersPanel } from './LayersPanel'
 import { pdfFail } from './Library'
 import { PaperPicker } from './PaperPicker'
 import { Btn, load, Menu, pickFile, save, Sheet, toast } from './shared'
 import { Study, type StudyMode } from './Study'
 import { PALETTE, SIZES, Tray } from './Tray'
+import { VideoSheet } from './VideoSheet'
 
 interface Prefs {
   tool: Tool
@@ -60,9 +68,12 @@ const WRITING: Tool[] = ['pluma', 'boligrafo', 'lapiz']
 
 let clipboard: El[] = []
 
-type Panel = 'paginas' | 'papel' | 'stickers' | 'exportar' | 'letra' | null
+/** Con qué se abre un dibujo nuevo. */
+export interface Start { lamina?: string; foto?: File; calcar?: File; simetria?: true }
 
-export function Editor({ notebook, onClose }: { notebook: Notebook; onClose(): void }) {
+type Panel = 'paginas' | 'papel' | 'dibujar' | 'laminas' | 'video' | 'stickers' | 'exportar' | 'letra' | null
+
+export function Editor({ notebook, start, onClose }: { notebook: Notebook; start?: Start; onClose(): void }) {
   const host = useRef<HTMLDivElement>(null)
   const engine = useRef<Engine | null>(null)
   const nb = useRef(notebook)
@@ -100,6 +111,11 @@ export function Editor({ notebook, onClose }: { notebook: Notebook; onClose(): v
     rerender()
   })
   const [reading, setReading] = useState(0)
+  const [guide, setGuideState] = useState<Guide | null>(null)
+  const [picking, setPickingState] = useState(false)
+  /** Herramienta que se usaba antes de mover la foto de calcar. */
+  const moving = useRef<Tool | null>(null)
+  const [tracing, setTracing] = useState(false)
 
   const rerender = () => tick((n) => n + 1)
   const page = () => pages.current[index.current]
@@ -151,6 +167,8 @@ export function Editor({ notebook, onClose }: { notebook: Notebook; onClose(): v
     let h = histories.current.get(p.id)
     if (!h) histories.current.set(p.id, (h = newHistory()))
     engine.current!.load(p, h)
+    // Una lámina o una foto para calcar se abre entera.
+    if (layersOf(p).some((l) => l.role)) seeAll()
     nb.current = { ...nb.current, last: index.current }
     void putNotebook(nb.current)
     rerender()
@@ -322,10 +340,195 @@ export function Editor({ notebook, onClose }: { notebook: Notebook; onClose(): v
     toast('Escribe y haz una pausa: tu letra cambia a texto')
   }
 
+  // ---------- dibujo ----------
+
+  const setGuide = (g: Guide | null) => {
+    engine.current?.setGuide(g)
+    setGuideState(g)
+  }
+
+  const setPicking = (on: boolean) => {
+    if (on) closeText()
+    engine.current?.setPicking(on)
+    setPickingState(on)
+  }
+
+  const pickColor = (c: string) => {
+    const known = PALETTE.includes(c) || prefsRef.current.recent.includes(c)
+    const { tool, colors, recent } = prefsRef.current
+    setPrefs({ colors: { ...colors, [tool]: c }, recent: known ? recent : [c, ...recent].slice(0, 5) })
+    if (textRef.current) patchText({ c })
+  }
+
+  /** Para dibujar conviene ver la hoja entera. */
+  const seeAll = () => void (page().inf || engine.current?.fit(true))
+
+  const mandala = () => {
+    seeAll()
+    setGuide({ k: 'simetria', n: 6, ...engine.current!.middle() })
+    toast('Dibuja en cualquier lado: lo demás sale solo')
+  }
+
+  const ruler = () => {
+    const { w, h } = engine.current!.screen
+    setGuide({ k: 'regla', x: w / 2, y: h * 0.45, a: 0 })
+    toast('Muévela con el dedo y dibuja pegado al borde')
+  }
+
+  const perspective = (mode: 'uno' | 'dos' | 'iso', snap = true) => {
+    seeAll()
+    const p = page()
+    const v = p.inf ? engine.current!.visible() : { x0: 0, y0: 0, x1: p.w, y1: p.h }
+    setGuide(newPerspective(mode, v.x0, v.y0, v.x1 - v.x0, v.y1 - v.y0, snap))
+  }
+
+  const drawWith = (t: DrawTool) => {
+    closeText()
+    const on = guide?.k === t
+    setPanel(t === 'colorear' ? 'laminas' : t === 'video' || t === 'stickers' ? t : null)
+    if (on) return setGuide(null)
+    if (t === 'calcar') pickFile('image/*', (f) => void trace(f))
+    if (t === 'simetria') mandala()
+    if (t === 'balde') {
+      setPrefs({ tool: 'balde' })
+      toast('Elige un color y toca un espacio cerrado')
+    }
+    if (t === 'regla') ruler()
+    if (t === 'perspectiva') {
+      perspective('uno')
+      toast('Tus líneas siguen la cuadrícula. Mueve el punto azul para cambiarla.')
+    }
+    if (t === 'video') {
+      if (hasDrawing(page())) void flush()
+      else {
+        setPanel(null)
+        toast('Dibuja algo primero y aquí lo verás hacerse solo')
+      }
+    }
+  }
+
+  const content = () => ({ els: page().els, layers: layersOf(page()), active: layers.active || BASE })
+
+  const trace = async (f: Blob) => {
+    setBusy('Preparando la foto…')
+    try {
+      const photo = await storeImage(f)
+      const e = engine.current
+      if (!e) return
+      const v = page().inf ? e.visible() : { x0: 0, y0: 0, x1: page().w, y1: page().h }
+      const next = addCalco(content(), photo, { cx: (v.x0 + v.x1) / 2, cy: (v.y0 + v.y1) / 2, w: v.x1 - v.x0, h: v.y1 - v.y0 })
+      if (!next) toast('Esta página ya tiene 8 capas. Une dos para poder calcar.')
+      else {
+        e.setLayers(next.layers, next.els, next.active)
+        seeAll()
+        if (['lazo', 'texto', 'goma', 'balde'].includes(prefsRef.current.tool)) setPrefs({ tool: 'boligrafo' })
+        toast('Dibuja encima de la foto. Al final toca Terminar.')
+      }
+    } catch {
+      toast('No se pudo abrir esa imagen')
+    }
+    setBusy('')
+  }
+
+  const onlyLines = async () => {
+    const c = calcoOf(layersOf(page()), page().els)
+    if (!c || tracing) return
+    const { photo, layer } = c
+    const pageId = page().id
+    let alt = photo.alt
+    if (!alt) {
+      setTracing(true)
+      try {
+        alt = await photoLines(photo.src, PAPERS[page().paper].dark)
+      } catch {
+        toast('No se pudieron sacar las líneas de esa foto')
+      }
+      setTracing(false)
+    }
+    if (!alt || !engine.current || page().id !== pageId || !engine.current.has(photo.id)) return
+    const lines = !photo.lines
+    engine.current.setLayers(
+      layersOf(page()).map((l) => (l.id === layer.id ? { ...l, opacity: lines ? Math.max(0.6, l.opacity) : Math.min(0.4, l.opacity) } : l)),
+      page().els.map((e) => (e.id === photo.id ? { ...photo, src: alt, alt: photo.src, lines } : e)), content().active,
+    )
+  }
+
+  const movePhoto = () => {
+    const c = calcoOf(layersOf(page()), page().els)
+    if (moving.current) return engine.current!.clearSelection()
+    if (!c) return
+    if (!c.layer.visible) engine.current!.setLayers(layersOf(page()).map((l) => (l === c.layer ? { ...l, visible: true } : l)))
+    const before = prefsRef.current.tool
+    setPrefs({ tool: 'lazo' })
+    moving.current = before
+    engine.current!.select([c.photo.id])
+    rerender()
+  }
+
+  /** Al soltar la foto se vuelve a la herramienta con la que se calcaba. */
+  const settlePhoto = () => {
+    const tool = moving.current
+    if (!tool) return
+    moving.current = null
+    setPrefs({ tool })
+  }
+
+  const finishTrace = () => {
+    const next = removeCalco(content())
+    engine.current!.setLayers(next.layers, next.els, next.active)
+    toast('Listo, quedó solo tu dibujo', 'Volver a la foto', () => engine.current?.undo())
+  }
+
+  /** Hoja nueva con las líneas arriba, bloqueadas, y el color por debajo. */
+  const colorPage = async (make: () => Promise<{ src: string; w: number; h: number; full?: boolean }>) => {
+    setPanel(null)
+    closeText()
+    setBusy('Preparando el dibujo…')
+    try {
+      const { src, w, h, full } = await make()
+      if (!engine.current) return
+      const wide = w > h * 1.1
+      const size = wide ? { w: 1414, h: 1000 } : { w: 1000, h: 1414 }
+      const k = full ? Math.max(size.w / w, size.h / h) : Math.min((size.w * 0.94) / w, (size.h * 0.94) / h)
+      const lines: Layer = { id: uid(), name: 'Líneas', visible: true, opacity: 1, lock: true, role: 'lineas' }
+      const p: Page = {
+        id: uid(), ...size, template: 'blanco', paper: 'blanco',
+        layers: [{ id: BASE, name: 'Color', visible: true, opacity: 1 }, lines],
+        els: [{ t: 'imagen', id: uid(), l: lines.id, src, cx: size.w / 2, cy: size.h / 2, w: w * k, h: h * k, r: 0 }],
+      }
+      const cur = page()
+      const empty = !cur.els.length && !cur.bg
+      const at = index.current + (empty ? 0 : 1)
+      pages.current = [...pages.current.slice(0, at), p, ...pages.current.slice(index.current + 1)]
+      await putPage(p)
+      await savePageList()
+      if (empty) {
+        for (const old of pending.current) if (old.id === cur.id) pending.current.delete(old)
+        void deletePage(cur.id)
+      }
+      setGuide(null)
+      setPrefs({ tool: 'balde' })
+      goTo(at)
+      seeAll()
+      toast('Elige un color y toca un espacio para pintarlo')
+    } catch {
+      toast('No se pudo preparar ese dibujo')
+    }
+    setBusy('')
+  }
+
+  const colorLamina = (id: string) => colorPage(async () => ({ src: await sheetLines(LAMINAS.find((l) => l.id === id)!.art), w: 300, h: 420, full: true }))
+  const colorPhoto = (f: Blob) => colorPage(async () => {
+    const photo = await storeImage(f)
+    const src = await photoLines(photo.id)
+    void deleteAsset(photo.id)
+    return { src, w: photo.w, h: photo.h }
+  })
+
   // ---------- montaje ----------
 
-  const handlers = useRef({ next, prev, openText, onStroke })
-  handlers.current = { next, prev, openText, onStroke }
+  const handlers = useRef({ next, prev, openText, onStroke, pickColor, settlePhoto })
+  handlers.current = { next, prev, openText, onStroke, pickColor, settlePhoto }
 
   useEffect(() => {
     let alive = true
@@ -342,9 +545,19 @@ export function Editor({ notebook, onClose }: { notebook: Notebook; onClose(): v
       e = engine.current = new Engine(host.current!, toState(prefsRef.current), {
         change: (els, layers) => setPage({ ...page(), els, layers }),
         layers: (list, active) => setLayers({ list, active }),
-        hiddenLayer: () => toast('Esta capa está oculta. Muéstrala o elige otra.'),
+        hiddenLayer: (locked) => toast(locked ? 'Esta capa está bloqueada. Elige otra en Capas.' : 'Esta capa está oculta. Muéstrala o elige otra.', 'Ver capas', () => setSide('capas')),
+        openArea: () => toast('Ese espacio está abierto. Cierra la línea y vuelve a tocar.'),
+        picked: (c) => {
+          setPicking(false)
+          handlers.current.pickColor(c)
+          toast('Color copiado')
+        },
+        guide: setGuideState,
         history: (u, r) => setHist({ u, r }),
-        selection: (rect, n) => setSel(rect ? { rect, n } : null),
+        selection: (rect, n) => {
+          setSel(rect ? { rect, n } : null)
+          if (!n) handlers.current.settlePhoto()
+        },
         text: (at) => handlers.current.openText(at),
         view: () => textRef.current && rerender(),
         swipe: (d) => (d > 0 ? handlers.current.next() : handlers.current.prev()),
@@ -354,6 +567,10 @@ export function Editor({ notebook, onClose }: { notebook: Notebook; onClose(): v
       if (import.meta.env.DEV) (window as unknown as { __trazo: Engine }).__trazo = e
       goTo(nb.current.last)
       setReady(true)
+      if (start?.lamina) void colorLamina(start.lamina)
+      if (start?.foto) void colorPhoto(start.foto)
+      if (start?.calcar) void trace(start.calcar)
+      if (start?.simetria) mandala()
     })
     const hide = () => {
       if (document.visibilityState === 'hidden') {
@@ -595,6 +812,7 @@ export function Editor({ notebook, onClose }: { notebook: Notebook; onClose(): v
   const total = pages.current.length
   const en = () => engine.current!
   const picked = sel ? en().selection() : []
+  const calco = p ? calcoOf(layersOf(p), p.els) : null
   const known = new Set((nb.current.recordings ?? []).map((r) => r.id))
   const heard = picked.find((e) => e.rec && known.has(e.rec))
   const barW = (7 + (heard && !isRecording ? 1 : 0) + (picked.some(isWriting) ? 2 : 0)) * 44 + (draft ? 180 : 0)
@@ -615,7 +833,7 @@ export function Editor({ notebook, onClose }: { notebook: Notebook; onClose(): v
           {isRecording
             ? <button type="button" class="btn live-pill" aria-label="Grabando. Ver audio" onClick={() => setSide('audio')}><i />{clock(recorder.current!.ms)}</button>
             : <Btn icon="micro" label="Audio" class="wide-only" on={side === 'audio'} onClick={() => setSide(side === 'audio' ? null : 'audio')} />}
-          <Btn icon="sticker" label="Stickers" on={panel === 'stickers'} onClick={() => setPanel(panel === 'stickers' ? null : 'stickers')} />
+          <Btn icon="paleta" label="Dibujar" class="draw-btn" text on={!!guide || !!calco} onClick={() => { closeText(); setPanel('dibujar') }} />
           <Btn icon="imagen" label="Agregar imagen" onClick={addPhoto} />
           <Btn icon="capas" label="Capas" class="wide-only" on={side === 'capas'} onClick={() => setSide(side === 'capas' ? null : 'capas')} />
           <Btn icon="tarjetas" label="Estudio" class="wide-only" on={side === 'estudio'} onClick={() => setSide(side === 'estudio' ? null : 'estudio')} />
@@ -628,6 +846,7 @@ export function Editor({ notebook, onClose }: { notebook: Notebook; onClose(): v
                 { icon: 'capas', label: 'Capas', run: () => setSide('capas') },
                 { icon: 'tarjetas', label: 'Estudio', run: () => setSide('estudio') },
                 { icon: 'micro', label: 'Audio', run: () => setSide('audio') },
+                { icon: 'sticker', label: 'Stickers', run: () => setPanel('stickers') },
                 { icon: 'pdf', label: 'Agregar un PDF', run: addPdf },
                 { icon: 'letra', label: 'Ajustes de letra a texto', run: () => setPanel('letra') },
                 { icon: 'pantalla', label: 'Pantalla completa', run: fullscreen },
@@ -655,7 +874,25 @@ export function Editor({ notebook, onClose }: { notebook: Notebook; onClose(): v
         <TextBox key={text.id} t={text} view={v} dark={PAPERS[p.paper].dark} onPatch={patchText} onFont={(font) => { setPrefs({ font }); patchText({ font }) }} onDone={closeText} />
       )}
 
-      {sel && !text && (
+      {ready && (guide || calco) && (
+        <div class={`assists ${drawing ? 'quiet' : ''}`}>
+          {calco && (
+            <CalcoBar
+              calco={calco} moving={!!moving.current} busy={tracing} onLines={() => void onlyLines()} onMove={movePhoto} onDone={finishTrace}
+              onOpacity={(opacity, first) => en().tweakLayers(layersOf(page()).map((l) => (l.role === 'calco' ? { ...l, opacity } : l)), first)}
+              onVisible={() => en().setLayers(layersOf(page()).map((l) => (l.role === 'calco' ? { ...l, visible: !l.visible } : l)))}
+            />
+          )}
+          {guide && (
+            <GuideBar
+              guide={guide} onChange={setGuide} onClose={() => setGuide(null)} onPerspective={(m) => perspective(m, guide.k !== 'perspectiva' || guide.snap)}
+              onRuler={(a) => guide.k === 'regla' && setGuide({ ...guide, a })}
+            />
+          )}
+        </div>
+      )}
+
+      {sel && !text && !moving.current && (
         <div class="sel-bar" style={{ left: `clamp(8px, ${(sel.rect.x0 + sel.rect.x1) / 2}px - ${barW / 2}px, calc(100% - ${barW + 8}px))`, top: `${Math.max(64, sel.rect.y0 - 2)}px` }}>
           <Btn icon="tarjetas" label={!draft ? 'Hacer tarjeta' : filled(draft.q) ? 'Usar como respuesta' : 'Usar como pregunta'} class={draft ? 'solid' : ''} text={!!draft} onClick={cardFromSelection} />
           <Btn icon="duplicar" label="Duplicar" onClick={() => en().duplicateSelection()} />
@@ -699,12 +936,8 @@ export function Editor({ notebook, onClose }: { notebook: Notebook; onClose(): v
 
       <Tray
         state={state} colors={{ ...DEFAULT_COLORS, ...prefs.colors }} recent={prefs.recent} quiet={drawing}
-        onTool={(tool) => { closeText(); setPrefs({ tool }) }}
-        onColor={(c) => {
-          const known = PALETTE.includes(c) || prefs.recent.includes(c)
-          setPrefs({ colors: { ...prefs.colors, [prefs.tool]: c }, recent: known ? prefs.recent : [c, ...prefs.recent].slice(0, 5) })
-          if (textRef.current) patchText({ c })
-        }}
+        onTool={(tool) => { closeText(); moving.current = null; if (picking) setPicking(false); setPrefs({ tool }) }}
+        onColor={pickColor} picking={picking} onPicking={setPicking}
         onSize={(n) => {
           setPrefs({ sizes: { ...prefs.sizes, [prefs.tool]: n } })
           if (textRef.current) patchText({ size: n })
@@ -712,6 +945,14 @@ export function Editor({ notebook, onClose }: { notebook: Notebook; onClose(): v
         onPatch={setPrefs}
       />
 
+      {panel === 'dibujar' && (
+        <DrawSheet
+          title="Dibujar" tools={['colorear', 'calcar', 'simetria', 'balde', 'regla', 'perspectiva', 'video', 'stickers']}
+          on={guide?.k} onPick={drawWith} onClose={() => setPanel(null)}
+        />
+      )}
+      {panel === 'laminas' && <LaminaSheet onPick={(id) => void colorLamina(id)} onPhoto={(f) => void colorPhoto(f)} onClose={() => setPanel(null)} />}
+      {panel === 'video' && p && <VideoSheet notebook={nb.current} page={p} onClose={() => setPanel(null)} />}
       {panel === 'stickers' && (
         <Sheet title="Stickers" onClose={() => setPanel(null)}>
           <div class="stickers">

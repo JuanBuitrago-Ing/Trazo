@@ -1,5 +1,5 @@
 import type { Box, El, ShapeKind, Stroke } from '../types'
-import { uid } from '../types'
+import { inFill, nearFill } from './fill'
 
 export interface Rect { x0: number; y0: number; x1: number; y1: number }
 export type Pt = [number, number]
@@ -38,6 +38,8 @@ export function bounds(el: El): Rect {
   if (el.t === 'trazo') {
     for (let i = 0; i < el.p.length; i += 3) add(el.p[i], el.p[i + 1])
     pad = el.w
+  } else if (el.t === 'relleno') {
+    for (const r of el.p) for (let i = 0; i < r.length; i += 2) add(r[i], r[i + 1])
   } else {
     for (const [x, y] of boxCorners(el)) add(x, y)
     if (el.t === 'forma') pad = el.sw * (el.kind === 'flecha' ? 3 : 1)
@@ -79,6 +81,9 @@ export function transform(el: El, m: Move): El {
       p[i + 2] = el.p[i + 2]
     }
     return { ...el, p, w: el.w * m.s }
+  }
+  if (el.t === 'relleno') {
+    return { ...el, p: el.p.map((r) => r.map((v, i) => round(i % 2 ? fy(r[i - 1], v) : fx(v, r[i + 1])))) }
   }
   const box = {
     cx: fx(el.cx, el.cy),
@@ -134,6 +139,8 @@ export function inLasso(el: El, poly: Pt[]) {
   }
   if (el.t === 'trazo') {
     for (let i = 0; i < el.p.length; i += 3) test(el.p[i], el.p[i + 1])
+  } else if (el.t === 'relleno') {
+    for (let i = 0; i < el.p[0].length; i += 2) test(el.p[0][i], el.p[0][i + 1])
   } else if (el.t === 'forma') {
     for (const [x, y] of shapeOutline(el, el.kind)) test(x, y)
   } else {
@@ -155,6 +162,7 @@ export function hitTest(el: El, x: number, y: number, tol: number) {
   const b = bounds(el)
   if (x < b.x0 - tol || x > b.x1 + tol || y < b.y0 - tol || y > b.y1 + tol) return false
   if (el.t === 'trazo') return strokeNear(el, x, y, x, y, tol)
+  if (el.t === 'relleno') return inFill(el, x, y)
   if (el.t === 'forma') return (el.fill && inBox(el, x, y)) || outlineNear(el, el.kind, x, y, x, y, tol + el.sw / 2)
   return inBox(el, x, y)
 }
@@ -202,6 +210,21 @@ export function erase(els: El[], ax: number, ay: number, bx: number, by: number,
       out.push(el)
       continue
     }
+    if (el.t === 'relleno') {
+      if (!nearFill(el, ax, ay, bx, by, radius)) {
+        out.push(el)
+        continue
+      }
+      changed = true
+      if (!whole) {
+        const cuts = [...(el.cuts ?? [])]
+        const k = cuts.findIndex((c) => c.r === radius && c.p[c.p.length - 2] === ax && c.p[c.p.length - 1] === ay)
+        if (k < 0) cuts.push({ r: radius, p: [ax, ay, bx, by] })
+        else cuts[k] = { r: radius, p: [...cuts[k].p, bx, by] }
+        out.push({ ...el, cuts })
+      }
+      continue
+    }
     if (el.t === 'forma') {
       if (outlineNear(el, el.kind, ax, ay, bx, by, radius + el.sw / 2)) changed = true
       else out.push(el)
@@ -217,12 +240,15 @@ export function erase(els: El[], ax: number, ay: number, bx: number, by: number,
   return changed ? out : els
 }
 
+/** El comienzo del id es la hora en que se dibujó: el pedazo la conserva para el video. */
+const piece = (id: string) => id.slice(0, 8) + Math.random().toString(36).slice(2, 10)
+
 function cut(s: Stroke, ax: number, ay: number, bx: number, by: number, radius: number): Stroke[] {
   const step = Math.max(1, radius / 3)
   const parts: Stroke[] = []
   let run: number[] = []
   const flush = () => {
-    if (run.length >= 6) parts.push({ ...s, id: uid(), p: run })
+    if (run.length >= 6) parts.push({ ...s, id: piece(s.id), p: run })
     run = []
   }
   const reach = radius + s.w * 0.25
