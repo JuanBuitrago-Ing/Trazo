@@ -1,8 +1,6 @@
 import { useEffect, useRef } from 'preact/hooks'
 import { pose, along, MOTIONS, type Motion } from '../lib/motion'
 import type { Pt } from '../lib/geometry'
-import { PERSONAJES } from '../lib/personajes'
-import { stickerUrl } from '../lib/stickers'
 import { boil, ripple, zigzag } from '../lib/warp'
 import { Icon } from './icons'
 import { Sheet } from './shared'
@@ -55,8 +53,8 @@ function Demo({ m }: { m: Motion }) {
   )
 }
 
-/** `whole`: no hay nada escogido, así que se mueve todo lo que hay en el cuadro. */
-export function MotionSheet({ whole, onPick, onLasso, onCast, onClose }: { whole: boolean; onPick(m: Motion): void; onLasso(): void; onCast(): void; onClose(): void }) {
+/** `whole`: no hay nada escogido, así que se mueve todo lo que hay en el cuadro. `back`: es el fondo. */
+export function MotionSheet({ whole, back, onPick, onLasso, onCast, onSqueeze, onClose }: { whole: boolean; back?: boolean; onPick(m: Motion): void; onLasso(): void; onCast(): void; onSqueeze?(): void; onClose(): void }) {
   const all = Object.keys(MOTIONS) as Motion[]
   const Tiles = ({ list }: { list: Motion[] }) => (
     <div class="draw-tiles motions">
@@ -69,30 +67,16 @@ export function MotionSheet({ whole, onPick, onLasso, onCast, onClose }: { whole
     <Sheet title="¿Cómo se mueve?" onClose={onClose} wide>
       {whole && (
         <div class="whole">
-          <p>Se va a mover todo lo de este cuadro.</p>
+          <p>{back ? 'Se va a mover todo el fondo, durante toda la animación.' : 'Se va a mover todo lo de este cuadro.'}</p>
           <button type="button" class="secondary" onClick={onLasso}><Icon n="lazo" />Escoger solo una parte</button>
           <button type="button" class="secondary" onClick={onCast}><Icon n="varita" />Traer un personaje</button>
+          {onSqueeze && <button type="button" class="secondary" onClick={onSqueeze}><Icon n="comprimir" />Comprimir mis cuadros</button>}
         </div>
       )}
       <h3 class="motions-title">Que se muevan las líneas <small>Se suma a los movimientos de abajo</small></h3>
       <Tiles list={all.filter((m) => MOTIONS[m].lines)} />
       <h3 class="motions-title">Que se mueva el dibujo</h3>
       <Tiles list={all.filter((m) => !MOTIONS[m].lines)} />
-    </Sheet>
-  )
-}
-
-/** Con qué empezar una animación, o qué agregarle. */
-export function CastSheet({ title, blank, onHelp, onPick, onClose }: { title: string; blank?: boolean; onHelp?(): void; onPick(key: string | null): void; onClose(): void }) {
-  return (
-    <Sheet title={title} onClose={onClose} wide>
-      {onHelp && <button type="button" class="how" onClick={onHelp}><Icon n="ayuda" />Ver cómo se anima</button>}
-      <div class="cast">
-        {blank && <button type="button" class="own" onClick={() => onPick(null)}><Icon n="editar" /><b>Mi propio dibujo</b><span>Empiezas en una hoja en blanco</span></button>}
-        {Object.entries(PERSONAJES).filter(([, s]) => !s.second).map(([k, s]) => (
-          <button type="button" key={k} onClick={() => onPick(k)}><img src={stickerUrl(k)} alt="" draggable={false} /><b>{s.name}</b></button>
-        ))}
-      </div>
     </Sheet>
   )
 }

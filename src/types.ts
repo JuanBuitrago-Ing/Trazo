@@ -76,6 +76,32 @@ export interface ImageEl extends Box {
   lines?: boolean
   /** Ondulada de lado a lado: alto y largo de la ola, y en qué momento va. */
   bend?: { a: number; l: number; t: number; zig?: boolean }
+  /** Es un personaje que se mueve solo. */
+  reel?: Reel
+}
+
+/** `src` trae todos los dibujos en cuadrícula, de izquierda a derecha y de arriba abajo. */
+export interface Reel {
+  cols: number
+  /** Tamaño de cada dibujo dentro de la imagen. */
+  cw: number
+  ch: number
+  /** Centro y medidas con los que se hizo, en su hoja. */
+  x: number
+  y: number
+  w: number
+  h: number
+  /**
+   * Si el personaje se pasea, cada dibujo trae solo el pedazo donde está: `w` y `h` son lo que
+   * mide ese pedazo y `at` dónde va (x, y, x, y…), todo en partes de 1.
+   */
+  spot?: { w: number; h: number; at: number[] }
+  /** Lo que dura cada dibujo, en milisegundos, a velocidad normal. */
+  ms: number[]
+  /** Se mueve una sola vez y se queda en el último dibujo. */
+  once?: boolean
+  /** El cuaderno del personaje, si está guardado en Mis personajes. */
+  of?: string
 }
 
 /** Mancha del balde de pintura. Cada lista es un contorno x, y…; los de adentro son huecos. */
@@ -122,6 +148,9 @@ export interface Notebook {
   kind?: Kind
   /** Cuadros por segundo de una animación. */
   fps?: number
+  /** Es un personaje para usar en otras animaciones. `piece` es como quedó comprimido. */
+  cast?: boolean
+  piece?: { src: string; reel: Reel }
   title: string
   pattern: string
   color: string

@@ -12,7 +12,8 @@ import { LaminaSheet } from './DrawSheet'
 import type { Start } from './Editor'
 import { Act, Hero } from './Hero'
 import { Icon } from './icons'
-import { CastSheet } from './MotionSheet'
+import { CastSheet, NameSheet, PieceView } from './Casting'
+import { newCast } from '../lib/reel'
 import { NotebookCover } from './NotebookCover'
 import { NotebookForm, type Draft } from './NotebookForm'
 import { Btn, load, Menu, pickFile, save, Sheet, toast, type MenuItem } from './shared'
@@ -22,8 +23,8 @@ import { Study } from './Study'
 type Section = 'notas' | 'dibujo'
 const sectionOf = (n: Notebook): Section => (kindOf(n) === 'notas' ? 'notas' : 'dibujo')
 
-type View = 'todos' | 'favoritos' | 'papelera'
-const VIEWS: Record<View, string> = { todos: 'Todos', favoritos: 'Favoritos', papelera: 'Papelera' }
+type View = 'todos' | 'personajes' | 'favoritos' | 'papelera'
+const VIEWS: Record<View, string> = { todos: 'Todos', personajes: 'Personajes', favoritos: 'Favoritos', papelera: 'Papelera' }
 
 const keys = (o: object) => Object.keys(o)
 const pick = (l: string[]) => l[(Math.random() * l.length) | 0]
@@ -44,6 +45,9 @@ function when(t: number) {
 export const pdfFail = (e: unknown) =>
   e instanceof PdfError && e.kind === 'clave' ? 'Ese PDF tiene contraseña. Quítasela y vuelve a abrirlo.' : 'No se pudo abrir ese PDF'
 
+/** Al salir de un personaje se vuelve a verlos todos. */
+let comeBack: View = 'todos'
+
 export function Library({ onOpen, onHelp }: { onOpen(n: Notebook, start?: Start): void; onHelp(topic?: string): void }) {
   const [list, setList] = useState<Notebook[] | null>(null)
   const [section, setSectionState] = useState<Section>(() => load('seccion', { en: 'notas' as Section }).en)
@@ -54,7 +58,9 @@ export function Library({ onOpen, onHelp }: { onOpen(n: Notebook, start?: Start)
     save('seccion', { en })
   }
   const art = section === 'dibujo'
-  const [view, setView] = useState<View>('todos')
+  const [view, setView] = useState<View>(comeBack)
+  useEffect(() => { comeBack = 'todos' }, [])
+  const [naming, setNaming] = useState<Notebook | null>(null)
   const [q, setQ] = useState('')
   const [form, setForm] = useState<{ draft: Draft; edit?: Notebook } | null>(null)
   const [menu, setMenu] = useState<string | null>(null)
@@ -98,6 +104,17 @@ export function Library({ onOpen, onHelp }: { onOpen(n: Notebook, start?: Start)
     onOpen(await createNotebook({ ...surprise(), title, kind, template: 'blanco', size: film || innerWidth > innerHeight ? 'panoramica' : 'vertical' }), start)
   }
 
+  const openCast = (n: Notebook) => {
+    comeBack = 'personajes'
+    onOpen(n)
+  }
+  const createCast = async () => {
+    const used = new Set((list ?? []).filter((n) => n.cast).map((n) => n.title))
+    let i = 1
+    while (used.has(`Personaje ${i}`)) i++
+    openCast(await newCast(`Personaje ${i}`, { ...surprise(), size: 'panoramica' }))
+  }
+
   const openPdf = () => pickFile('application/pdf,.pdf', async (f) => {
     setBusy('Abriendo el PDF…')
     try {
@@ -137,7 +154,10 @@ export function Library({ onOpen, onHelp }: { onOpen(n: Notebook, start?: Start)
     ]
     : [
       ...(decks.has(n.id) ? [{ icon: 'tarjetas', label: 'Estudiar', run: () => setStudy({ title: n.title, cards: decks.get(n.id)! }) }] : []),
-      { icon: 'editar', label: 'Personalizar', run: () => setForm({ draft: n, edit: n }) },
+      ...(n.cast ? [
+        { icon: 'pelicula', label: 'Usar en una animación', run: () => (n.piece ? void drawing({ traer: n }, 'animacion') : toast('Primero dibújalo')) },
+        { icon: 'editar', label: 'Cambiar nombre', run: () => setNaming(n) },
+      ] : [{ icon: 'editar', label: 'Personalizar', run: () => setForm({ draft: n, edit: n }) }]),
       { icon: 'estrella', label: n.fav ? 'Quitar de favoritos' : 'Marcar como favorito', run: () => update({ ...n, fav: !n.fav }) },
       ...(kindOf(n) === 'animacion' ? [] : [{
         icon: 'mover', label: art ? 'Pasar a Notas' : 'Pasar a Dibujo',
@@ -152,18 +172,18 @@ export function Library({ onOpen, onHelp }: { onOpen(n: Notebook, start?: Start)
         icon: 'basura', label: 'Mover a la papelera', danger: true,
         run: async () => {
           await update({ ...n, trashed: Date.now() })
-          toast(art ? 'Dibujo en la papelera' : 'Cuaderno en la papelera', 'Deshacer', () => update(n))
+          toast(n.cast ? 'Personaje en la papelera' : art ? 'Dibujo en la papelera' : 'Cuaderno en la papelera', 'Deshacer', () => update(n))
         },
       },
     ]
 
   const mine = (list ?? []).filter((n) => sectionOf(n) === section)
   const shown = mine.filter((n) =>
-    (view === 'papelera' ? n.trashed : !n.trashed && (view === 'todos' || n.fav)) && plain(n.title).includes(plain(q)))
+    (view === 'papelera' ? n.trashed : !n.trashed && (view === 'favoritos' ? n.fav : !!n.cast === (view === 'personajes'))) && plain(n.title).includes(plain(q)))
   const deckCards = [...decks.values()].flat()
   const due = deckCards.filter((c) => isDue(c))
   const live = (list ?? []).filter((n) => !n.trashed)
-  const some = mine.some((n) => !n.trashed)
+  const some = mine.some((n) => !n.trashed && !n.cast)
 
   return (
     <main class="library">
@@ -216,7 +236,7 @@ export function Library({ onOpen, onHelp }: { onOpen(n: Notebook, start?: Start)
       {list && !persistent && <p class="warn">Este navegador no permite guardar aquí. Lo que hagas se perderá al cerrar la página.</p>}
       <nav class="lib-bar">
         <div class="tabs" role="tablist">
-          {(keys(VIEWS) as View[]).map((v) => (
+          {(keys(VIEWS) as View[]).filter((v) => art || v !== 'personajes').map((v) => (
             <button type="button" role="tab" aria-selected={view === v} key={v} onClick={() => setView(v)}>{VIEWS[v]}</button>
           ))}
         </div>
@@ -235,10 +255,15 @@ export function Library({ onOpen, onHelp }: { onOpen(n: Notebook, start?: Start)
               </button>
             </li>
           )}
+          {view === 'personajes' && !q && (
+            <li>
+              <button type="button" class="new-book" onClick={() => void createCast()}><Icon n="mas" /><span>Crear personaje</span></button>
+            </li>
+          )}
           {shown.map((n) => (
             <li key={n.id}>
-              <button type="button" class="book" data-book={n.id} aria-label={`Abrir ${n.title}`} onClick={() => n.trashed ? setMenu(n.id) : onOpen(n)}>
-                <NotebookCover n={n} />
+              <button type="button" class={`book ${n.cast ? 'actor' : ''}`} data-book={n.id} aria-label={`Abrir ${n.title}`} onClick={() => n.trashed ? setMenu(n.id) : n.cast ? openCast(n) : onOpen(n)}>
+                {n.cast ? <>{n.piece ? <PieceView piece={n.piece} /> : <Icon n="personaje" />}<b>{n.title}</b></> : <NotebookCover n={n} />}
               </button>
               <div class="book-foot">
                 <p>{n.fav && <Icon n="estrella" fill />}{pageCount(n)} {n.kind === 'animacion' ? (pageCount(n) === 1 ? 'cuadro' : 'cuadros') : pageCount(n) === 1 ? 'página' : 'páginas'}, {when(n.updated)}</p>
@@ -251,7 +276,7 @@ export function Library({ onOpen, onHelp }: { onOpen(n: Notebook, start?: Start)
           ))}
         </ul>
       )}
-      {list && !shown.length && (view !== 'todos' || q) && (
+      {list && !shown.length && (q || (view !== 'todos' && view !== 'personajes')) && (
         <p class="empty">{q ? `Ningún ${art ? 'dibujo' : 'cuaderno'} se llama “${q}”.` : view === 'favoritos' ? `Marca un ${art ? 'dibujo' : 'cuaderno'} como favorito desde su menú y aparecerá aquí.` : 'La papelera está vacía.'}</p>
       )}
       {form && (
@@ -265,8 +290,9 @@ export function Library({ onOpen, onHelp }: { onOpen(n: Notebook, start?: Start)
         />
       )}
       {draw === 'animar' && (
-        <CastSheet onHelp={() => onHelp('animar')} title="¿Qué quieres animar?" blank onPick={(k) => void drawing(k ? { personaje: k } : undefined, 'animacion')} onClose={() => setDraw(null)} />
+        <CastSheet onHelp={() => onHelp('animar')} title="¿Qué quieres animar?" blank onPick={(k) => void drawing(k ? { personaje: k } : undefined, 'animacion')} onMine={(n) => void drawing({ traer: n }, 'animacion')} onNew={() => void createCast()} onEdit={openCast} onClose={() => setDraw(null)} />
       )}
+      {naming && <NameSheet title="Nombre del personaje" name={naming.title} piece={naming.piece} button="Guardar" onSave={(title) => { setNaming(null); void update({ ...naming, title }) }} onClose={() => setNaming(null)} />}
       {draw === 'laminas' && <LaminaSheet onPick={(lamina) => void drawing({ lamina })} onPhoto={(foto) => void drawing({ foto })} onClose={() => setDraw(null)} />}
       {study && <Study title={study.title} cards={study.cards} mode="repaso" onGrade={(c) => void regrade(c)} onClose={() => { setStudy(null); void refresh() }} />}
       {busy && <div class="busy" role="status">{busy}</div>}

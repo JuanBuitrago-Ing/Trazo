@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks'
-import { lasts } from '../lib/film'
+import { Clock } from '../lib/clock'
 import type { Page } from '../types'
 import { Sheet } from './shared'
 
@@ -10,7 +10,9 @@ export const seconds = (ms: number) => `${(Math.round(ms / 100) / 10).toLocaleSt
 export function TimeSheet({ pages, index, fps, onSet, onClose }: { pages: Page[]; index: number; fps: number; onSet(ms: number | null, all: boolean): void; onClose(): void }) {
   const [all, setAll] = useState(false)
   const now = pages[index].ms
-  const base = 1000 / fps
+  const clock = new Clock(pages.slice(1).map((p, i) => (i === index - 1 ? { ...p, ms: undefined } : p)), fps)
+  /** Lo que dura si nadie le pone un tiempo. */
+  const base = clock.lasts(index - 1)
   const set = (ms: number | null) => onSet(ms, all)
   return (
     <Sheet title={all ? '¿Cuánto dura cada cuadro?' : `¿Cuánto dura el cuadro ${index}?`} onClose={onClose}>
@@ -25,7 +27,7 @@ export function TimeSheet({ pages, index, fps, onSet, onClose }: { pages: Page[]
           <button type="button" role="radio" aria-checked={!all} onClick={() => setAll(false)}>Solo este cuadro</button>
           <button type="button" role="radio" aria-checked={all} onClick={() => { setAll(true); onSet(now ?? null, true) }}>Todos</button>
         </div>
-        <p>La animación completa dura <b>{seconds(lasts(pages.slice(1), fps))}</b></p>
+        <p>La animación completa dura <b>{seconds(new Clock(pages.slice(1), fps).ms)}</b></p>
         <button type="button" class="primary" onClick={onClose}>Listo</button>
       </div>
     </Sheet>

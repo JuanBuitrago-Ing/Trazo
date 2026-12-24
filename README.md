@@ -10,6 +10,7 @@ Cuadernos para escribir a mano y dibujar en tablet, celular o computador. Sin cu
 - **Letra a texto:** con el botón de la barra encendido, tu letra cambia a texto cuando haces una pausa. También puedes convertir lo que encierres con el lazo. Ver abajo.
 - **Notas y Dibujo por separado:** cada sección con sus herramientas y su propia estantería.
 - **Animar:** cuadro por cuadro, con el cuadro anterior tenue y un fondo fijo. O escoge un personaje, o algo que dibujaste, y se mueve solo: salta, pasea, sigue el camino que le dibujes. Se guarda en video.
+- **Mis personajes:** comprime 15 o 20 cuadros en uno solo que se sigue moviendo, guárdalo y úsalo en otras animaciones. Si lo corriges, puedes actualizarlo donde lo usaste.
 - **Colorear:** 27 láminas de Colombia, sencillas o con detalle, o una foto tuya convertida en dibujo. Tocas un espacio y se pinta; el gotero copia cualquier color de la hoja.
 - **Calcar:** elige una foto y dibuja encima. Puedes ver solo sus líneas, moverla o esconderla, y al terminar queda solo tu dibujo.
 - **Mandala, regla y perspectiva:** ayudas que se ven mientras dibujas y no quedan en la hoja.
@@ -55,7 +56,8 @@ npm run build    # versión final en dist/
 | `src/lib/geometry.ts` | Goma, lazo y reconocimiento de figuras |
 | `src/lib/fill.ts`, `guides.ts`, `lines.ts` | Balde, ayudas para dibujar y líneas de una foto |
 | `src/lib/timelapse.ts` | Video del dibujo |
-| `src/lib/film.ts`, `motion.ts`, `personajes.ts` | Animaciones: cuadros, movimientos y personajes |
+| `src/lib/film.ts`, `motion.ts`, `personajes.ts` | Animaciones: cuadros, movimientos y personajes listos |
+| `src/lib/reel.ts`, `clock.ts`, `src/ui/Casting.tsx` | Personajes propios: comprimir, guardar y a qué ritmo se mueven |
 | `src/lib/layers.ts`, `pdf.ts` | Capas y lectura de PDF |
 | `src/lib/db.ts`, `library.ts` | Guardado y copias |
 | `src/ui/` | Pantallas |

@@ -184,6 +184,25 @@ export const SCENES = {
       <Finger at={['196 170', '196 170']} t={[0, 1]} press={[0.18, 0.26]} />
     </>
   ),
+  comprimir: () => (
+    <>
+      {[0, 1, 2, 3, 4].map((i) => (
+        <g key={i} transform={`translate(${22 + i * 57} 14)`}><g><rect width="49" height="38" rx="6" fill="#fff" stroke="#d3dbeb" stroke-width="2" /><image href={stickerUrl(i % 2 ? 'ave-colibri~' : 'ave-colibri')} x="9" y="5" width="31" height="28" />
+          <Move v={['0 0', '0 0', `${(2 - i) * 57} 66`, `${(2 - i) * 57} 66`]} t={[0, 0.16, 0.4, 1]} /><A a="opacity" v={[1, 1, 0, 0, 1]} t={[0, 0.36, 0.42, 0.97, 1]} /></g></g>
+      ))}
+      <g transform="translate(160 118)"><g><rect x="-70" y="-56" width="140" height="112" rx="14" fill="#fff" stroke="#7a3fa8" stroke-width="5" /><Bug n="ave-colibri" /><A a="opacity" v={[0, 0, 1, 1, 0]} t={[0, 0.38, 0.44, 0.97, 1]} /></g></g>
+      <g transform="translate(212 154)"><rect width="42" height="32" rx="11" fill="#7a3fa8" /><Ico n="personaje" x={9} y={4} c="#fff" /></g>
+    </>
+  ),
+  personajes: () => (
+    <>
+      <g transform="translate(16 26)"><rect width="104" height="148" rx="16" fill="#fff" /><text x="52" y="24" text-anchor="middle" font-size="13" font-weight="700" fill="#1a2238">Mis personajes</text>
+        {['ave-tucan', 'ballena'].map((n, i) => <g key={n} transform={`translate(12 ${34 + i * 56})`}><rect width="80" height="50" rx="10" fill="#eef2fb" /><g transform="translate(40 25) scale(.5)"><Bug n={n} /></g></g>)}</g>
+      <Page x={146} y={26} w={158} h={148}><path d="M146 174V140L186 96L214 128L246 84L304 146V174Z" fill="#1d9f73" /></Page>
+      {[['196 66', 0.7, 0.34], ['258 104', 0.5, 0.56], ['190 138', 0.42, 0.76]].map(([at, s, from]) => <g key={at} transform={`translate(${at}) scale(${s})`}><Show from={from as number}><Bug n="ave-tucan" /></Show></g>)}
+      <Finger at={['68 86', '68 86', '196 66', '196 66']} t={[0, 0.16, 0.32, 1]} press={[0.12, 0.32]} />
+    </>
+  ),
   fondo: () => (
     <>
       <Page x={60} y={12} w={200} h={118}><path d="M60 130V98L108 52L142 88L176 40L260 108V130Z" fill="#1d9f73" /><circle cx="232" cy="38" r="13" fill="#ffc531" /></Page>

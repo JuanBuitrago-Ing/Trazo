@@ -9,6 +9,8 @@ const P: Record<string, JSX.Element> = {
   lazo: <path d="M12 4c5 0 8.500 2.500 8.500 5.800S17 15.500 12 15.500 3.500 13 3.500 9.800 7 4 12 4zM8.500 15.300c-1.500 1-1.500 3 0 3.500s2 1.500 1 2.700" stroke-dasharray="3.500 2.800" />,
   reloj: <><circle cx="12" cy="13" r="7.500" /><path d="M12 9v4l2.500 2M9.500 2.500h5" /></>,
   pelicula: <path d="M4 5h16v14H4zM8 5v14M16 5v14M4 9.700h4M4 14.300h4M16 9.700h4M16 14.300h4" />,
+  comprimir: <path d="M3 5h3v14H3M21 5h-3v14h3M9.500 8.500h5v7h-5zM6 12h3.500M18 12h-3.500" />,
+  personaje: <><circle cx="12" cy="6.500" r="3.500" /><path d="M12 10v6M7 11.500l5 1.500 5-1.500M8 21l4-5 4 5" /></>,
   arriba: <path d="M5 15l7-7 7 7" />,
   adelante: <path d="M9 5l7 7-7 7" />,
   mas: <path d="M12 5v14M5 12h14" />,

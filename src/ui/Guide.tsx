@@ -47,12 +47,14 @@ const TOPICS: Topic[] = [
   {
     id: 'animar', name: 'Animar', hint: 'Dale vida a tus dibujos', ave: 'corocora', tone: 'cielo', steps: [
       { id: 'animar', title: 'Empieza una animación', text: 'En Dibujo, toca Animar. Escoge un personaje listo, como la chiva o el colibrí, o empieza con tu propio dibujo.' },
-      { id: 'vida', title: 'Dale vida', text: 'Dibuja o pega una imagen y toca Dar vida. Escoge si salta, gira, palpita o flota, y los cuadros se hacen solos. Con el lazo mueves solo una parte.' },
+      { id: 'vida', title: 'Dale vida', text: 'Dibuja o pega una imagen y toca Dar vida. Escoge si salta, gira, palpita o flota, y decide si queda en un solo cuadro o en varios. Con el lazo mueves solo una parte.' },
       { id: 'lineas', title: 'Líneas que se mueven', text: 'En Dar vida, prueba Líneas vivas, Ondear o Zigzag. El dibujo se queda en su puesto, pero sus líneas no paran. Se suman a cualquier otro movimiento.' },
       { id: 'camino', title: 'Dibújale el camino', text: 'En Dar vida, escoge Seguir un camino y traza por dónde va a pasar.' },
       { id: 'cuadros', title: 'Anima cuadro por cuadro', text: 'Dibuja, toca el más y haz el dibujo un poquito más adelante. El cuadro anterior se ve clarito para guiarte.' },
       { id: 'tiempo', title: 'Cuánto dura cada cuadro', text: 'Toca otra vez el cuadro que estás viendo, o el reloj, y escoge los segundos. Puedes cambiar solo ese o todos a la vez.' },
-      { id: 'fondo', title: 'El fondo se queda quieto', text: 'Toca Fondo, al comienzo de la tira, y dibuja ahí el paisaje. Se ve en todos los cuadros sin repetirlo.' },
+      { id: 'comprimir', title: 'Muchos cuadros en uno solo', text: 'En los tres puntos, toca Comprimir cuadros. Tus 15 cuadros se vuelven uno que se sigue moviendo solo.' },
+      { id: 'personajes', title: 'Tus propios personajes', text: 'Guárdalos en Mis personajes y úsalos en cualquier animación, las veces que quieras. Con el lápiz los corriges después.' },
+      { id: 'fondo', title: 'Un fondo para todos los cuadros', text: 'Toca Fondo, al comienzo de la tira, y dibuja ahí el paisaje. Si pones un personaje, se mueve durante toda la animación.' },
       { id: 'pelicula', title: 'Mírala y guárdala en video', text: 'Con el botón rojo la ves moverse. En Hacer video escoges si va lenta, normal o rápida, y la descargas o la compartes.' },
     ],
   },

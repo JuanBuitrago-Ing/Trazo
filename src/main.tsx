@@ -4,7 +4,9 @@ import './styles.css'
 import { render, type ComponentType } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import type { Notebook } from './types'
+import { destroyNotebook } from './lib/db'
 import { android } from './lib/native'
+import { emptyCast } from './lib/reel'
 import { Editor, type Start } from './ui/Editor'
 import { closeBook, openBook } from './ui/flight'
 import { endIntro, introEnd } from './ui/intro'
@@ -23,10 +25,18 @@ function App() {
   useEffect(() => {
     if (!load('guia', { vista: false }).vista) void introEnd.then(() => help(true))
   }, [])
-  const [open, setOpen] = useState<{ notebook: Notebook; start?: Start } | null>(null)
+  const [open, setOpen] = useState<{ notebook: Notebook; start?: Start; from?: Notebook; made?: boolean } | null>(null)
+  /** Al terminar un personaje se vuelve a la animación desde donde se abrió. */
+  const close = async (n: Notebook) => {
+    const { from, made } = open!
+    const drawn = !n.cast || !!n.piece || !(await emptyCast(n))
+    if (!drawn) await destroyNotebook(n)
+    if (from) setOpen({ notebook: from, start: n.piece ? (made ? { traer: n } : { corregido: n }) : undefined })
+    else void closeBook(n, () => setOpen(null))
+  }
   return (
     <>
-      {open ? <Editor key={open.notebook.id} notebook={open.notebook} start={open.start} onHelp={(topic) => help(false, topic)} onClose={(n) => void closeBook(n, () => setOpen(null))} /> : <Library onHelp={(topic) => help(false, topic)} onOpen={(notebook, start) => void openBook(notebook, () => setOpen({ notebook, start }))} />}
+      {open ? <Editor key={open.notebook.id} notebook={open.notebook} start={open.start} onHelp={(topic) => help(false, topic)} onCast={(from, cast, made) => setOpen({ notebook: cast, from, made })} onClose={(n) => void close(n)} /> : <Library onHelp={(topic) => help(false, topic)} onOpen={(notebook, start) => void openBook(notebook, () => setOpen({ notebook, start }))} />}
       {guide && <guide.View first={guide.first} topic={guide.topic} onClose={() => { save('guia', { vista: true }); setGuide(null) }} />}
       <Toasts />
     </>

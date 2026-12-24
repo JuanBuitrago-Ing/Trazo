@@ -1,4 +1,5 @@
 import type { El, FillEl, ImageEl, Layer, Page, ShapeEl, TextEl, TextFont } from '../types'
+import { cellAt, cellBox } from './clock'
 import { bounds, type Rect } from './geometry'
 import { getImage } from './images'
 import { drawStroke } from './ink'
@@ -143,22 +144,26 @@ function drawFill(ctx: CanvasRenderingContext2D, el: FillEl, color: string) {
   ctx.drawImage(scratch, 0, 0)
 }
 
-/** Una imagen que ondea: se dibuja en tiras, cada una un poco más arriba o más abajo. */
-function drawBent(ctx: CanvasRenderingContext2D, img: HTMLImageElement, { w, h, bend }: ImageEl) {
-  const { a, l, t, zig } = bend!
-  const n = Math.max(24, Math.min(160, Math.ceil(Math.abs(w) / 4)))
-  const [sw, dw] = [img.naturalWidth / n, w / n]
+/** Una imagen o, en un personaje, el dibujo que toca en ese momento. */
+function drawImage(ctx: CanvasRenderingContext2D, img: HTMLImageElement, { w, h, bend, reel }: ImageEl, time?: number) {
+  const c = reel ? cellBox(reel, cellAt(reel, time)) : { sx: 0, sy: 0, sw: img.naturalWidth, sh: img.naturalHeight, x: 0, y: 0, w: 1, h: 1 }
+  const [x, y, dw, dh] = [(c.x - 0.5) * w, (c.y - 0.5) * h, c.w * w, c.h * h]
+  if (!bend) return ctx.drawImage(img, c.sx, c.sy, c.sw, c.sh, x, y, dw, dh)
+  // Una imagen que ondea se dibuja en tiras, cada una un poco más arriba o más abajo.
+  const { a, l, t, zig } = bend
+  const n = Math.max(24, Math.min(160, Math.ceil(Math.abs(dw) / 4)))
+  const [sw, step] = [c.sw / n, dw / n]
   for (let i = 0; i < n; i++) {
-    const u = ((i + 0.5) * dw) / l - t
-    const y = a * (zig ? 4 * Math.abs(u - Math.floor(u + 0.5)) - 1 : Math.sin(u * Math.PI * 2))
+    const u = (x + w / 2 + (i + 0.5) * step) / l - t
+    const up = a * (zig ? 4 * Math.abs(u - Math.floor(u + 0.5)) - 1 : Math.sin(u * Math.PI * 2))
     // Las tiras se montan un poquito para que no se vea la unión.
-    ctx.drawImage(img, i * sw, 0, sw, img.naturalHeight, -w / 2 + i * dw, -h / 2 + y, dw + (i < n - 1 ? 0.6 : 0), h)
+    ctx.drawImage(img, c.sx + i * sw, c.sy, sw, c.sh, x + i * step, y + up, step + (i < n - 1 ? 0.6 : 0), dh)
   }
 }
 
 type Images = (src: string) => HTMLImageElement | undefined
 
-export function drawEl(ctx: CanvasRenderingContext2D, el: El, dark: boolean, images: Images = getImage) {
+export function drawEl(ctx: CanvasRenderingContext2D, el: El, dark: boolean, images: Images = getImage, t?: number) {
   if (el.t === 'trazo') {
     drawStroke(ctx, el, el.tool === 'resaltador' ? el.c : inkOn(el.c, dark), dark)
     return
@@ -171,8 +176,7 @@ export function drawEl(ctx: CanvasRenderingContext2D, el: El, dark: boolean, ima
     const img = images(el.src)
     ctx.translate(el.cx, el.cy)
     ctx.rotate(el.r)
-    if (img && el.bend) drawBent(ctx, img, el)
-    else if (img) ctx.drawImage(img, -el.w / 2, -el.h / 2, el.w, el.h)
+    if (img) drawImage(ctx, img, el, t)
     else {
       ctx.fillStyle = 'rgba(128,140,165,.18)'
       ctx.fillRect(-el.w / 2, -el.h / 2, el.w, el.h)
@@ -193,6 +197,8 @@ export interface DrawOptions {
   images?: Images
   /** Lo que aún no se había escrito en ese momento de la grabación se ve tenue. */
   later?: (el: El) => boolean
+  /** En qué momento va cada personaje que se mueve solo. */
+  time?: (el: El) => number | undefined
 }
 
 let sheet: HTMLCanvasElement | null = null
@@ -223,7 +229,7 @@ export function drawPage(ctx: CanvasRenderingContext2D, page: Page, els: El[], o
       if (o.skip?.has(el.id)) continue
       const b = bounds(el)
       if (b.x1 < view.x0 || b.x0 > view.x1 || b.y1 < view.y0 || b.y0 > view.y1) continue
-      drawEl(c, el, dark, images)
+      drawEl(c, el, dark, images, o.time?.(el))
     }
     c.restore()
   }

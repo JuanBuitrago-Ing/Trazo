@@ -1,5 +1,6 @@
 import type { El, InkTool, Layer, Page, ShapeEl, ShapeKind, Stroke, TextEl, Tool } from '../types'
 import { isInk, uid } from '../types'
+import { hasReel, isReel, untilNext } from './clock'
 import { drawEl, drawPage } from './draw'
 import { clear, inFill, outline, region, toPage as ringsToPage } from './fill'
 import { erase, hitTest, inLasso, recognize, round, transform, unionBounds, type Move, type Pt, type Rect } from './geometry'
@@ -139,6 +140,8 @@ function weave(h: number) {
   return { a, b, c }
 }
 
+const CALM = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
+
 export class Engine {
   readonly base = document.createElement('canvas')
   readonly live = document.createElement('canvas')
@@ -202,6 +205,12 @@ export class Engine {
   inset = 96
   /** Solo la hoja: sin barra de arriba ni bandeja. */
   private bare = false
+  /** Los personajes se mueven en la hoja mientras nadie dibuja. `rate` es la velocidad de la animación. */
+  rate = 1
+  private rest = false
+  private beat = 0
+  private time = 0
+  private born = performance.now()
 
   constructor(private host: HTMLElement, public state: ToolState, private on: EngineEvents) {
     host.append(this.base, this.live, this.top)
@@ -235,6 +244,7 @@ export class Engine {
     cancelAnimationFrame(this.raf)
     clearTimeout(this.hold)
     clearTimeout(this.settle)
+    clearTimeout(this.beat)
     this.stop.forEach((f) => f())
     this.base.remove()
     this.live.remove()
@@ -678,6 +688,26 @@ export class Engine {
     if (this.dirtyBase) this.paintBase()
     if (this.dirtyLive || this.dirtyBase) this.paintLive()
     this.dirtyBase = this.dirtyLive = false
+    this.wake()
+  }
+
+  private clock = (e: El) => (isReel(e) && !CALM ? this.time : undefined)
+
+  /** Vuelve a pintar cuando algún personaje cambia de dibujo. Si alguien dibuja, espera. */
+  private wake() {
+    clearTimeout(this.beat)
+    if (CALM || this.rest || !hasReel({ els: this.els })) return
+    const wait = Math.min(...this.els.filter(isReel).map((e) => untilNext(e.reel, this.time))) / this.rate
+    // En una hoja muy cargada se mueve más despacio, para que el lápiz no se sienta pesado.
+    this.beat = window.setTimeout(() => {
+      if (this.busy || this.touches.size || document.hidden) return this.wake()
+      this.redraw()
+    }, Math.max(Math.min(wait, 1000), this.cost * 4))
+  }
+
+  setRest(on: boolean) {
+    this.rest = on
+    if (!on) this.redraw()
   }
 
   private toView(ctx: CanvasRenderingContext2D) {
@@ -726,15 +756,16 @@ export class Engine {
     const scale = this.view.s * this.dpr
     const { replay } = this
     const later = replay ? (e: El) => e.rec === replay.rec && e.at! > replay.ms : undefined
+    this.time = (t - this.born) * this.rate
     const above = this.above()
     this.split = above.length > 0
-    drawPage(ctx, this.page, this.els, { view, scale, skip, later, under: this.paintUnder, layers: this.layers.slice(0, this.layers.length - above.length) })
+    drawPage(ctx, this.page, this.els, { view, scale, skip, later, time: this.clock, under: this.paintUnder, layers: this.layers.slice(0, this.layers.length - above.length) })
     this.top.style.display = this.split ? '' : 'none'
     if (this.split) {
       this.tctx.setTransform(1, 0, 0, 1, 0, 0)
       this.tctx.clearRect(0, 0, this.top.width, this.top.height)
       this.toView(this.tctx)
-      drawPage(this.tctx, this.page, this.els, { view, scale, skip, later, layers: above, paper: false })
+      drawPage(this.tctx, this.page, this.els, { view, scale, skip, later, time: this.clock, layers: above, paper: false })
     }
     this.base.style.transform = this.top.style.transform = ''
     this.drawn = { ...this.view }
@@ -815,7 +846,7 @@ export class Engine {
         }
       }
     }
-    if (this.move) for (const el of this.els) if (this.selected.has(el.id)) drawEl(ctx, transform(el, this.move), dark)
+    if (this.move) for (const el of this.els) if (this.selected.has(el.id)) drawEl(ctx, transform(el, this.move), dark, getImage, this.clock(el))
     ctx.restore()
     const px = 1 / this.view.s
     // Con una acuarela en curso el lienzo se mezcla; la guía vuelve al soltar.
@@ -1590,7 +1621,7 @@ export class Engine {
     this.toView(ctx)
     ctx.save()
     this.clip(ctx)
-    for (const el of list) drawEl(ctx, el, PAPERS[this.page.paper].dark)
+    for (const el of list) drawEl(ctx, el, PAPERS[this.page.paper].dark, getImage, this.clock(el))
     ctx.restore()
     this.paintLive()
     this.dirtyLive = false

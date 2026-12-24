@@ -141,7 +141,7 @@ if tap('Dibujo') and tap('Colorear') and tap('Ballena'):
     r = adb('install', '-r', 'public/Trazo.apk')
     sh(f'am start -W -n {PKG}/.Main')
     ok('los cuadernos siguen al actualizar', seen('Abrir Dibujo del') is not None)
-    if tap('Animar') and tap('Colibr') and tap('Pasear'):
+    if tap('Animar') and tap('Colibr') and tap('Pasear') and tap('En 24 cuadros'):
         time.sleep(3)
         shot('animacion')
         ok('la animación se reproduce', seen('Parar') is not None)
@@ -150,6 +150,12 @@ if tap('Dibujo') and tap('Colorear') and tap('Ballena'):
         sh('input keyevent BACK')
         time.sleep(3)
     ok('la animación queda en Dibujo', seen('Abrir Animaci') is not None)
+    if tap('Animar') and tap('Tuc') and tap('Saltar') and tap('En un solo cuadro'):
+        ok('queda en un solo cuadro', seen('Guardar en Mis personajes') is not None)
+        time.sleep(1)
+        shot('personaje')
+        sh('input keyevent BACK')
+        time.sleep(3)
     tap('Notas')
     tap('Nota r')
     time.sleep(3)
