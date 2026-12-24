@@ -147,13 +147,34 @@ function Spine({ c }: { c: CoverColor }) {
       <rect width="24" height="400" fill={c.base} />
       {range(17).map((i) => (
         <g key={i} transform={`translate(12 ${i * 25})`}>
-          <path d="M-12-12.500L0 0L12-12.500V-6L0 6.500L-12-6Z" fill={i % 2 ? c.b : c.a} />
+          <path d="M-12-12.5L0 0L12-12.5V-6L0 6.500L-12-6Z" fill={i % 2 ? c.b : c.a} />
           <path d="M0-9L4-5L0-1L-4-5Z" fill={c.c} />
         </g>
       ))}
       <rect x="22" width="2" height="400" fill="rgba(8,14,38,.35)" />
     </svg>
   )
+}
+
+/** El tejido del lomo acostado: decora la barra del cuaderno abierto. */
+export const Weave = ({ c }: { c: CoverColor }) => (
+  <svg class="weave" aria-hidden="true">
+    <pattern id="tejido-lomo" width="25" height="24" patternUnits="userSpaceOnUse" patternTransform="scale(.5)">
+      <rect width="25" height="24" fill={c.base} />
+      <path d="M0 0L12.5 12L0 24H6L19 12L6 0Z" fill={c.b} /><path d="M12.5 0L25 12L12.5 24H18.5L31 12L18.5 0ZM-12.5 0L0 12L-12.5 24H-6.5L6 12L-6.5 0Z" fill={c.a} />
+      <path d="M8 12L12 8L16 12L12 16Z" fill={c.c} />
+    </pattern>
+    <rect width="100%" height="12" fill="url(#tejido-lomo)" />
+  </svg>
+)
+
+const mix = (a: string, b: string, k: number) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - k) + parseInt(b.slice(i, i + 2), 16) * k).toString(16).padStart(2, '0')).join('')
+
+/** Colores del editor según la portada. La barra va un poco más oscura para que las letras blancas se lean bien. */
+export function coverVars(color: string) {
+  const c = COVER_COLORS[color] ?? COVER_COLORS.tinta
+  const light = c.ink !== '#ffffff'
+  return { '--cover': light ? c.base : mix(c.base, '#0a1030', 0.18), '--cover-ink': c.ink, '--cover-on': light ? 'rgba(10, 16, 48, .14)' : 'rgba(255, 255, 255, .22)', '--cover-tint': c.base + '2e' }
 }
 
 export function Cover({ pattern, color, title }: { pattern: string; color: string; title?: string }) {

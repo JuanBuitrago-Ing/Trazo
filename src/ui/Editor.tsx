@@ -33,6 +33,7 @@ import { LayersPanel } from './LayersPanel'
 import { pdfFail } from './Library'
 import { PaperPicker } from './PaperPicker'
 import { Icon } from './icons'
+import { COVER_COLORS, coverVars, Weave } from './covers'
 import { turnLeaf } from './turn'
 import { Btn, load, Menu, pickFile, save, Sheet, toast } from './shared'
 import { Study, type StudyMode } from './Study'
@@ -88,6 +89,7 @@ export function Editor({ notebook, start, onClose }: { notebook: Notebook; start
   const pending = useRef(new Set<Page>())
   const timer = useRef(0)
   const [, tick] = useState(0)
+  const coverColor = COVER_COLORS[notebook.color] ?? COVER_COLORS.tinta
   const [ready, setReady] = useState(false)
   const [prefs, setPrefsRaw] = useState(() => load('herramientas', PREFS))
   const prefsRef = useRef(prefs)
@@ -576,6 +578,7 @@ export function Editor({ notebook, start, onClose }: { notebook: Notebook; start
         drawing: setDrawing,
         stroke: (s) => handlers.current.onStroke(s),
       })
+      e.binding = coverColor
       if (import.meta.env.DEV) (window as unknown as { __trazo: Engine }).__trazo = e
       goTo(nb.current.last)
       setReady(true)
@@ -847,7 +850,7 @@ export function Editor({ notebook, start, onClose }: { notebook: Notebook; start
   const barW = (7 + (heard && !isRecording ? 1 : 0) + (picked.some(isWriting) ? 2 : 0)) * 44 + (draft ? 180 : 0)
 
   return (
-    <div class={`editor ${bare ? 'bare' : ''}`}>
+    <div class={`editor ${bare ? 'bare' : ''}`} style={coverVars(notebook.color)}>
       <header class="bar">
         <div class="group">
           <Btn icon="atras" label="Volver a los cuadernos" onClick={() => (history.state?.trazo ? history.back() : void leave())} />
@@ -897,6 +900,7 @@ export function Editor({ notebook, start, onClose }: { notebook: Notebook; start
         </div>
       </header>
 
+      <Weave c={coverColor} />
       <div class={`stage tool-${prefs.tool}`} ref={host} />
 
       {text && v && p && (

@@ -83,12 +83,49 @@ function shade(w: number, h: number) {
   ctx.shadowBlur = 30 * k
   ctx.shadowOffsetY = 9 * k
   ctx.fillRect(SHADE_PAD * k, SHADE_PAD * k, w * k, h * k)
+  // Queda solo la sombra: el relleno negro asomaría por las esquinas redondas de la tapa.
+  ctx.clearRect(SHADE_PAD * k, SHADE_PAD * k, w * k, h * k)
   shades.set(key, c)
   return c
 }
 
 /** Hoja copiada: dónde está en pantalla y dónde queda su lomo. */
 export interface Shot { canvas: HTMLCanvasElement; x: number; y: number; w: number; h: number; edge: number }
+
+/** Colores de la tapa que asoma alrededor de la hoja. */
+export interface Binding { base: string; a: string; b: string; c: string }
+
+/** Cuánto asoma la tapa y cuánto el lomo, en medidas de la hoja. */
+const EDGE = 11
+const SPINE = 17
+/** Aire de más arriba, para que la tapa no toque la barra. */
+const TOP = 10
+
+/** Tejido del lomo, igual al de la portada: una sola figura por color. */
+function weave(h: number) {
+  const a = new Path2D()
+  const b = new Path2D()
+  const c = new Path2D()
+  const x = -SPINE
+  const m = x + SPINE / 2
+  const step = 18
+  for (let i = 0, y = 0; y + step <= h + 1; i++, y += step) {
+    const p = i % 2 ? b : a
+    p.moveTo(x, y)
+    p.lineTo(m, y + 9)
+    p.lineTo(0, y)
+    p.lineTo(0, y + 5)
+    p.lineTo(m, y + 14)
+    p.lineTo(x, y + 5)
+    p.closePath()
+    c.moveTo(m, y + 1)
+    c.lineTo(m + 3, y + 4)
+    c.lineTo(m, y + 7)
+    c.lineTo(m - 3, y + 4)
+    c.closePath()
+  }
+  return { a, b, c }
+}
 
 export class Engine {
   readonly base = document.createElement('canvas')
@@ -134,6 +171,9 @@ export class Engine {
   stamp: (() => { rec: string; at: number }) | null = null
   private replay: { rec: string; ms: number; done: number } | null = null
   private guide: Guide | null = null
+  /** Tapa del cuaderno abierto. */
+  binding: Binding | null = null
+  private stitch: { h: number; a: Path2D; b: Path2D; c: Path2D } | null = null
   private twist: { a: number; mx: number; my: number; g: Extract<Guide, { k: 'regla' }> } | null = null
   private picking = false
   private pickedColor = ''
@@ -480,9 +520,9 @@ export class Engine {
       return
     }
     const sw = (this.vw - m * 2) / this.page.w
-    const sh = (this.vh - m - this.inset) / this.page.h
+    const sh = (this.vh - m - TOP - this.inset) / this.page.h
     const s = whole || sh > sw * 0.82 ? Math.min(sw, sh) : Math.min(sw, 1.5)
-    this.view = { s, x: (this.vw - this.page.w * s) / 2, y: m }
+    this.view = { s, x: (this.vw - this.page.w * s) / 2, y: m + TOP }
     this.clampView()
     this.redraw()
   }
@@ -515,7 +555,7 @@ export class Engine {
     const m = 24
     const vh = this.vh - this.inset
     v.x = pw + m * 2 <= this.vw ? (this.vw - pw) / 2 : Math.min(m, Math.max(this.vw - pw - m, v.x))
-    v.y = ph + m * 2 <= vh ? (vh - ph) / 2 + 4 : Math.min(m, Math.max(vh - ph, v.y))
+    v.y = ph + m * 2 <= vh ? (vh - ph) / 2 + 4 : Math.min(m + TOP, Math.max(vh - ph, v.y))
   }
 
   private viewChanged() {
@@ -598,7 +638,9 @@ export class Engine {
     if (!this.page.inf) {
       const { w, h } = this.page
       const m = SHADE_PAD
-      ctx.drawImage(shade(w, h), -m, -m, w + m * 2, h + m * 2)
+      const e = this.binding ? EDGE : 0
+      ctx.drawImage(shade(w, h), -m - e, -m - e, w + (m + e) * 2, h + (m + e) * 2)
+      this.paintBinding(ctx, w, h)
       ctx.fillStyle = PAPERS[this.page.paper].bg
       ctx.fillRect(0, 0, w, h)
     }
@@ -623,6 +665,37 @@ export class Engine {
     this.drawn = { ...this.view }
     this.cost = performance.now() - t
     this.lastFull = performance.now()
+  }
+
+  /** La tapa abierta debajo de la hoja, con el tejido en el lomo. */
+  private paintBinding(ctx: CanvasRenderingContext2D, w: number, h: number) {
+    const b = this.binding
+    if (!b) return
+    const k = Math.round(h)
+    if (this.stitch?.h !== k) this.stitch = { h: k, ...weave(k) }
+    ctx.fillStyle = b.base
+    ctx.beginPath()
+    const r = 12
+    const [x0, y0, x1, y1] = [-SPINE, -EDGE, w + EDGE, h + EDGE]
+    ctx.moveTo(x0 + 4, y0)
+    ctx.arcTo(x1, y0, x1, y1, r)
+    ctx.arcTo(x1, y1, x0, y1, r)
+    ctx.arcTo(x0, y1, x0, y0, 4)
+    ctx.arcTo(x0, y0, x1, y0, 4)
+    ctx.fill()
+    for (const q of ['a', 'b', 'c'] as const) {
+      ctx.fillStyle = b[q]
+      ctx.fill(this.stitch[q])
+    }
+    // Pespunte claro por los otros tres lados.
+    ctx.strokeStyle = b.a
+    ctx.lineWidth = 1.6
+    ctx.beginPath()
+    ctx.moveTo(0, -EDGE / 2)
+    ctx.arcTo(w + EDGE / 2, -EDGE / 2, w + EDGE / 2, h, 7)
+    ctx.arcTo(w + EDGE / 2, h + EDGE / 2, 0, h + EDGE / 2, 7)
+    ctx.lineTo(0, h + EDGE / 2)
+    ctx.stroke()
   }
 
   private clip(ctx: CanvasRenderingContext2D) {
