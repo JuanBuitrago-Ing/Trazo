@@ -1,21 +1,33 @@
 import '@fontsource-variable/hanken-grotesk'
 import '@fontsource-variable/playwrite-co'
 import './styles.css'
-import { render } from 'preact'
-import { useState } from 'preact/hooks'
+import { render, type ComponentType } from 'preact'
+import { useEffect, useState } from 'preact/hooks'
 import type { Notebook } from './types'
 import { android } from './lib/native'
 import { Editor, type Start } from './ui/Editor'
 import { closeBook, openBook } from './ui/flight'
-import { endIntro } from './ui/intro'
+import { endIntro, introEnd } from './ui/intro'
 import { Library } from './ui/Library'
-import { Toasts } from './ui/shared'
+import { load, save, toast, Toasts } from './ui/shared'
+
+type GuideView = ComponentType<{ first: boolean; onClose(): void }>
 
 function App() {
+  /** Guía de uso: se carga solo cuando se va a ver. */
+  const [guide, setGuide] = useState<{ View: GuideView; first: boolean } | null>(null)
+  const help = (first = false) => void import('./ui/Guide').then(
+    ({ Guide }) => setGuide({ View: Guide, first }),
+    () => first || toast('No se pudo abrir la guía. Recarga la página.'),
+  )
+  useEffect(() => {
+    if (!load('guia', { vista: false }).vista) void introEnd.then(() => help(true))
+  }, [])
   const [open, setOpen] = useState<{ notebook: Notebook; start?: Start } | null>(null)
   return (
     <>
-      {open ? <Editor key={open.notebook.id} notebook={open.notebook} start={open.start} onClose={(n) => void closeBook(n, () => setOpen(null))} /> : <Library onOpen={(notebook, start) => void openBook(notebook, () => setOpen({ notebook, start }))} />}
+      {open ? <Editor key={open.notebook.id} notebook={open.notebook} start={open.start} onHelp={() => help()} onClose={(n) => void closeBook(n, () => setOpen(null))} /> : <Library onHelp={() => help()} onOpen={(notebook, start) => void openBook(notebook, () => setOpen({ notebook, start }))} />}
+      {guide && <guide.View first={guide.first} onClose={() => { save('guia', { vista: true }); setGuide(null) }} />}
       <Toasts />
     </>
   )

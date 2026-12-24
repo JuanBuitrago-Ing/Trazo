@@ -99,6 +99,8 @@ for _ in range(12):
 shot('biblioteca')
 ok('se ve la biblioteca', find('Nuevo cuaderno', xml) is not None)
 
+# La primera vez pregunta si quiere ver la guía.
+tap('Ahora no')
 if tap('Dibujar') and tap('Colorear') and tap('Ballena'):
     time.sleep(5)
     size = [int(n) for n in re.findall(r'(\d+)x(\d+)', sh('wm size'))[-1]]

@@ -100,7 +100,7 @@ export function Hero({ children, menu }: { children: ComponentChildren; menu: bo
 }
 
 /** Franja tejida, como el borde de una mochila. */
-const Band = () => (
+export const Band = () => (
   <svg class="band" aria-hidden="true">
     <pattern id="tejido" width="48" height="18" patternUnits="userSpaceOnUse">
       <rect width="48" height="18" fill="#1a2238" /><path d="M0 18L12 2L24 18Z" fill="#ffc531" /><path d="M6 18L12 10L18 18Z" fill="#e0483e" />
