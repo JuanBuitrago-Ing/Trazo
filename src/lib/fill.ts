@@ -1,6 +1,8 @@
 import type { FillEl } from '../types'
 import { inPolygon, segDist, type Pt } from './geometry'
 
+/** Cuánto del costado debe compartir un espacio pequeño para pintarse con el vecino. */
+const SHARED = 0.55
 /** Diferencia de color que ya cuenta como borde. */
 const TOLERANCE = 44
 
@@ -87,13 +89,97 @@ function dilate(m: Uint8Array, w: number, h: number, steps: number, free?: Uint8
   }
 }
 
-export interface Region { mask: Uint8Array; area: number; edge: boolean }
+/** El punto sin línea más cercano. `px` trae solo las líneas, sobre fondo transparente. */
+export function clear(px: Uint8ClampedArray, w: number, h: number, x: number, y: number, reach: number): Pt | null {
+  let best: Pt | null = null
+  let far = reach + 1
+  for (let j = Math.max(0, Math.floor(y - reach)); j <= Math.min(h - 1, y + reach); j++) {
+    for (let i = Math.max(0, Math.floor(x - reach)); i <= Math.min(w - 1, x + reach); i++) {
+      const d = Math.hypot(i + 0.5 - x, j + 0.5 - y)
+      if (d < far && px[(j * w + i) * 4 + 3] < 12) {
+        far = d
+        best = [i, j]
+      }
+    }
+  }
+  return best
+}
+
+/** Suma a la mancha los espacios pequeños que tiene pegados. Devuelve cuántos fueron. */
+function gather(mask: Uint8Array, free: Uint8Array, d: Uint8Array, w: number, h: number, small: { r: number; line: number }) {
+  const max = small.r * 3
+  for (let i = 0; i < mask.length; i++) if (mask[i] && d[i] > max) return 0
+  // `seen`: espacios ya revisados, para no volver a medir los grandes.
+  const seen = mask.slice()
+  const apart: number[][] = []
+  let border: number[] = []
+  for (let i = 0; i < mask.length; i++) if (mask[i]) border.push(i)
+  let count = 0
+  while (border.length) {
+    // Se camina sobre la línea hasta encontrar lo que hay al otro lado.
+    const over = new Set<number>()
+    const found: number[] = []
+    let edge = border
+    for (let k = 0; k <= small.line && edge.length; k++) {
+      const next: number[] = []
+      for (const i of edge) {
+        const x = i % w
+        for (const j of [x ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) {
+          if (j < 0 || j >= mask.length || seen[j] || over.has(j)) continue
+          if (free[j]) found.push(j)
+          else {
+            over.add(j)
+            next.push(j)
+          }
+        }
+      }
+      edge = next
+    }
+    border = []
+    const touch = new Set(found)
+    for (const s of touch) {
+      if (seen[s]) continue
+      let big = 0
+      const own = [s]
+      seen[s] = 1
+      for (let n = 0; n < own.length; n++) {
+        const i = own[n]
+        const x = i % w
+        if (d[i] > big) big = d[i]
+        for (const j of [x ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) {
+          if (j < 0 || j >= mask.length || seen[j] || !free[j]) continue
+          seen[j] = 1
+          own.push(j)
+        }
+      }
+      if (big > max) continue
+      // Tejas o barrotes se tocan a lo largo; el techo y el balcón, apenas en una punta.
+      let side = 0
+      for (const i of own) if (touch.has(i)) side++
+      if (side < Math.sqrt(own.length) * SHARED) {
+        apart.push(own)
+        continue
+      }
+      for (const i of own) mask[i] = 1
+      for (const i of own) border.push(i)
+      // Una motica no cuenta como espacio.
+      if (own.length > 12) count++
+    }
+    // Lo que apenas se tocó desde aquí puede quedar bien pegado al siguiente.
+    for (const own of apart.splice(0)) for (const i of own) seen[i] = 0
+  }
+  return count
+}
+
+export interface Region { mask: Uint8Array; area: number; edge: boolean; /** Espacios que se pintaron juntos. */ count: number }
 
 /**
  * Espacio que se pinta al tocar un punto. Si el contorno tiene un huequito de
  * hasta `gap` píxeles y la pintura se saldría por ahí, lo toma como cerrado.
+ * Con `small`, un espacio de menos de ese radio se pinta junto con los demás
+ * espacios pequeños que tenga pegados, al otro lado de una línea de hasta `line` píxeles.
  */
-export function region(px: Uint8ClampedArray, w: number, h: number, x: number, y: number, gap: number, grow = 2): Region | null {
+export function region(px: Uint8ClampedArray, w: number, h: number, x: number, y: number, gap: number, grow = 2, small?: { r: number; line: number }): Region | null {
   const sx = Math.floor(x)
   const sy = Math.floor(y)
   if (sx < 0 || sy < 0 || sx >= w || sy >= h) return null
@@ -105,8 +191,8 @@ export function region(px: Uint8ClampedArray, w: number, h: number, x: number, y
   }
   let mask = new Uint8Array(w * h)
   let area = flood((i) => free[i] === 1, w, h, sx, sy, mask)
-  if (gap > 0) {
-    const d = borderDistance(free, w, h)
+  const d = gap > 0 || small ? borderDistance(free, w, h) : null
+  if (gap > 0 && d) {
     const reach = Math.min(gap * 1.5, d[sy * w + sx] - 1)
     if (reach > 1) {
       const tight = new Uint8Array(w * h)
@@ -121,11 +207,12 @@ export function region(px: Uint8ClampedArray, w: number, h: number, x: number, y
       }
     }
   }
+  const count = small && d ? 1 + gather(mask, free, d, w, h, small) : 1
   let edge = false
   for (let i = 0; i < w && !edge; i++) edge = !!(mask[i] || mask[(h - 1) * w + i])
   for (let i = 0; i < h && !edge; i++) edge = !!(mask[i * w] || mask[i * w + w - 1])
   if (grow) dilate(mask, w, h, grow)
-  return { mask, area, edge }
+  return { mask, area, edge, count }
 }
 
 /** Contornos de una mancha, huecos incluidos, en listas planas x, y. */

@@ -4,12 +4,14 @@ const files = import.meta.glob<string>('./laminas/*.svg', { eager: true, query: 
 /** `w` y `h` son las medidas del dibujo. `fine`: tiene muchos espacios pequeños. */
 export interface Lamina { id: string; name: string; art: string; w: number; h: number; fine: boolean }
 
-const FINE = new Set(['guatape', 'cartagena', 'monserrate', 'cocora', 'chiva', 'finca', 'frailejones', 'silleta', 'amazonas', 'mandala', 'mola', 'vueltiao', 'mariposa'])
+const FINE = new Set(['guatape', 'embalse', 'cocora-real', 'cartagena', 'monserrate', 'cocora', 'chiva', 'finca', 'frailejones', 'silleta', 'amazonas', 'mandala', 'mola', 'vueltiao', 'mariposa'])
 /** Las que no miden 300 x 420. */
-const SIZE: Record<string, [number, number]> = { guatape: [300, 410] }
+const SIZE: Record<string, [number, number]> = { guatape: [300, 410], embalse: [300, 400], 'cocora-real': [300, 400] }
 
 export const LAMINAS: Lamina[] = ([
   ['guatape', 'Guatapé y la Piedra del Peñol'],
+  ['embalse', 'Embalse de Guatapé'],
+  ['cocora-real', 'Barranquero en Cocora'],
   ['ballena', 'Ballena de Nuquí'],
   ['guacamaya', 'Guacamaya'],
   ['jaguar', 'Jaguar'],

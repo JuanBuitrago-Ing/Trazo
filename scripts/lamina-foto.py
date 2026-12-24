@@ -18,14 +18,14 @@ WIDE = 2400  # ancho de trabajo
 im = Image.open(src).convert('L')
 if len(sys.argv) > 3:
     im = im.crop(tuple(map(int, sys.argv[3].split(','))))
-im = im.resize((WIDE, round(im.height * WIDE / im.width)), Image.LANCZOS).filter(ImageFilter.GaussianBlur(1.6))
-line = np.array(im) < 150
+im = im.resize((WIDE, round(im.height * WIDE / im.width)), Image.LANCZOS).filter(ImageFilter.GaussianBlur(1.2))
+line = np.array(im) < 172
 # Huecos de un par de píxeles por donde se saldría la pintura.
 line = nd.binary_closing(line, iterations=2)
 # Motas sueltas.
 lab, n = nd.label(line, np.ones((3, 3)))
 size = np.bincount(lab.ravel())
-line &= size[lab] > 160
+line &= size[lab] > 90
 
 with tempfile.TemporaryDirectory() as d:
     Image.fromarray(np.where(line, 0, 255).astype(np.uint8)).convert('1').save(f'{d}/a.pbm')

@@ -33,7 +33,7 @@ const TOPICS: Topic[] = [
   },
   {
     id: 'dibujo', name: 'Dibujar', hint: 'Colorear, calcar, mandalas y más', ave: 'guacamaya', tone: 'rojo', steps: [
-      { id: 'colorear', title: 'Colorea dibujos de Colombia', text: 'En Dibujo, toca Colorear. Hay láminas sencillas y con detalle, o usa una foto tuya, y toca cada espacio para pintarlo.' },
+      { id: 'colorear', title: 'Colorea dibujos de Colombia', text: 'En Dibujo, toca Colorear. Hay láminas sencillas y con detalle, o usa una foto tuya, y toca para pintar. Los espacios chiquitos se pintan juntos; si te acercas, uno por uno.' },
       { id: 'corregir', title: 'Corrige lo que dibujas', text: 'Prende el botón del círculo con estrellitas. Tus círculos quedan redondos, las estrellas parejas y las líneas sin temblor. Si no te gusta un arreglo, deshaz una vez.' },
       { id: 'colores', title: 'Todos los colores', text: 'Toca el círculo arcoíris para ver más de 150 tonos, con pieles y neón. El más te deja crear el tuyo, y los que usas quedan guardados.' },
       { id: 'balde', title: 'El balde y el gotero', text: 'El balde llena un espacio cerrado con un toque. El gotero copia cualquier color de tu dibujo.' },

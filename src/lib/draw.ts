@@ -165,7 +165,7 @@ export function drawEl(ctx: CanvasRenderingContext2D, el: El, dark: boolean, ima
   }
   ctx.save()
   if (el.t === 'texto') drawText(ctx, el, inkOn(el.c, dark))
-  else if (el.t === 'relleno') drawFill(ctx, el, inkOn(el.c, dark))
+  else if (el.t === 'relleno') drawFill(ctx, el, dark ? inkOn(el.c, dark) : el.c)
   else if (el.t === 'forma') drawShape(ctx, el, inkOn(el.c, dark))
   else {
     const img = images(el.src)

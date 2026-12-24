@@ -10,7 +10,7 @@ Cuadernos para escribir a mano y dibujar en tablet, celular o computador. Sin cu
 - **Letra a texto:** con el botón de la barra encendido, tu letra cambia a texto cuando haces una pausa. También puedes convertir lo que encierres con el lazo. Ver abajo.
 - **Notas y Dibujo por separado:** cada sección con sus herramientas y su propia estantería.
 - **Animar:** cuadro por cuadro, con el cuadro anterior tenue y un fondo fijo. O escoge un personaje, o algo que dibujaste, y se mueve solo: salta, pasea, sigue el camino que le dibujes. Se guarda en video.
-- **Colorear:** 25 láminas de Colombia, sencillas o con detalle, o una foto tuya convertida en dibujo. Tocas un espacio y se pinta; el gotero copia cualquier color de la hoja.
+- **Colorear:** 27 láminas de Colombia, sencillas o con detalle, o una foto tuya convertida en dibujo. Tocas un espacio y se pinta; el gotero copia cualquier color de la hoja.
 - **Calcar:** elige una foto y dibuja encima. Puedes ver solo sus líneas, moverla o esconderla, y al terminar queda solo tu dibujo.
 - **Mandala, regla y perspectiva:** ayudas que se ven mientras dibujas y no quedan en la hoja.
 - **Video de tu dibujo:** se hace solo, trazo por trazo, y se guarda para compartir.

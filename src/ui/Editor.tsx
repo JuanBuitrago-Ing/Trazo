@@ -769,6 +769,11 @@ export function Editor({ notebook, start, onClose, onHelp }: { notebook: Noteboo
         layers: (list, active) => setLayers({ list, active }),
         hiddenLayer: (locked) => toast(locked ? 'Esta capa está bloqueada. Elige otra en Capas.' : 'Esta capa está oculta. Muéstrala o elige otra.', 'Ver capas', () => setSide('capas')),
         openArea: () => toast('Ese espacio está abierto. Cierra la línea y vuelve a tocar.'),
+        together: () => {
+          if (load('juntos', { visto: false }).visto) return
+          save('juntos', { visto: true })
+          toast('Los espacios chiquitos se pintan juntos. Acércate para pintarlos uno por uno.')
+        },
         picked: (c) => {
           setPicking(false)
           handlers.current.pickColor(c)

@@ -1,7 +1,7 @@
 import type { El, InkTool, Layer, Page, ShapeEl, ShapeKind, Stroke, TextEl, Tool } from '../types'
 import { isInk, uid } from '../types'
 import { drawEl, drawPage } from './draw'
-import { inFill, outline, region, toPage as ringsToPage } from './fill'
+import { clear, inFill, outline, region, toPage as ringsToPage } from './fill'
 import { erase, hitTest, inLasso, recognize, round, transform, unionBounds, type Move, type Pt, type Rect } from './geometry'
 import { tidy } from './tidy'
 import { copies, copyEl, copyPoint, copyTransform, drawGuide, onRail, onRuler, railFor, RULER, rulerLength, settleAngle, type Copy, type Guide, type Rail } from './guides'
@@ -35,6 +35,8 @@ export interface EngineEvents {
   /** El balde no encontró un espacio cerrado. */
   openArea(): void
   /** Color escogido con el gotero. */
+  /** El balde pintó juntos varios espacios pequeños. */
+  together(): void
   picked(color: string): void
   /** Se movió una ayuda en la hoja. */
   guide(g: Guide): void
@@ -68,6 +70,8 @@ type Drag =
   | { k: 'text'; x: number; y: number; moved: boolean }
   | { k: 'pan'; x: number; y: number; x0: number; y0: number; t0: number }
 
+/** Radio en pantalla de un espacio que ya es incómodo de tocar. */
+const FINGER = 7
 const HOLD_MS = 520
 const HISTORY_MAX = 120
 const PAD = 14
@@ -374,7 +378,20 @@ export class Engine {
     const px = ctx.getImageData(0, 0, cv.width, cv.height).data
     // Un hueco que casi no se ve en pantalla cuenta como cerrado, sin importar el zoom.
     const gap = Math.max(4, Math.min(14, 7 / this.view.s))
-    const r = region(px, cv.width, cv.height, (x - area.x0) * k, (y - area.y0) * k, gap * k)
+    // En una lámina, lo que no alcanza a verse bien se pinta junto. Al acercarse, uno por uno.
+    const sheet = this.layers.some((l) => l.role === 'lineas')
+    let [sx, sy] = [(x - area.x0) * k, (y - area.y0) * k]
+    if (sheet) {
+      // Si el toque cae sobre una línea, se pinta el espacio más cercano.
+      ctx.setTransform(1, 0, 0, 1, 0, 0)
+      ctx.clearRect(0, 0, cv.width, cv.height)
+      ctx.setTransform(k, 0, 0, k, -area.x0 * k, -area.y0 * k)
+      drawPage(ctx, page, this.els, { view: area, scale: k, paper: false, layers: this.layers.filter((l) => l.role === 'lineas') })
+      const spot = clear(ctx.getImageData(0, 0, cv.width, cv.height).data, cv.width, cv.height, sx, sy, Math.max(6, (12 / this.view.s) * k))
+      if (!spot) return
+      ;[sx, sy] = spot
+    }
+    const r = region(px, cv.width, cv.height, sx, sy, gap * k, 2, sheet ? { r: (FINGER / this.view.s) * k, line: Math.ceil(5 * k) } : undefined)
     if (!r) return
     if (page.inf && r.edge) return this.on.openArea()
     const p = ringsToPage(outline(r.mask, cv.width, cv.height), k, area.x0, area.y0)
@@ -404,6 +421,7 @@ export class Engine {
     if (last >= 0) at = last + 1
     if (at < 0) at = rest.length
     this.commit([...rest.slice(0, at), ...all, ...rest.slice(at)])
+    if (r.count > 1) this.on.together()
   }
 
   /** Vuelve parte del contorno lo que la goma le quitó a cada mancha. */

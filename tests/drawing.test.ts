@@ -116,3 +116,30 @@ describe('video', () => {
     expect(s[2].to).toBeCloseTo(1)
   })
 })
+
+describe('espacios pequeños de una lámina', () => {
+  // Un techo de 6 tejas delgadas, una pared grande debajo y otra teja lejos.
+  const [w, h] = [90, 60]
+  const px = new Uint8ClampedArray(w * h * 4).fill(0)
+  const room = (x0: number, y0: number, x1: number, y1: number) => {
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) px.fill(255, (y * w + x) * 4, (y * w + x) * 4 + 4)
+  }
+  for (let i = 0; i < 6; i++) room(2 + i * 8, 2, 8 + i * 8, 20)
+  room(2, 22, 50, 58)
+  room(70, 2, 76, 20)
+  const at = (m: Uint8Array, x: number, y: number) => m[y * w + x]
+
+  it('se pintan juntos los que están pegados', () => {
+    const r = region(px, w, h, 4, 10, 0, 0, { r: 5, line: 2 })!
+    expect(r.count).toBe(6)
+    expect(at(r.mask, 45, 10)).toBe(1)
+    expect(at(r.mask, 25, 40)).toBe(0)
+    expect(at(r.mask, 73, 10)).toBe(0)
+  })
+  it('de cerca se pinta uno solo, y un espacio grande no arrastra a nadie', () => {
+    expect(region(px, w, h, 4, 10, 0, 0, { r: 1, line: 2 })!.count).toBe(1)
+    const r = region(px, w, h, 25, 40, 0, 0, { r: 5, line: 2 })!
+    expect(r.count).toBe(1)
+    expect(at(r.mask, 4, 10)).toBe(0)
+  })
+})
