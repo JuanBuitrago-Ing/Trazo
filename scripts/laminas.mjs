@@ -4,7 +4,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { f, lens, range, rnd, smooth } from './trazos.mjs'
 
 const INK = '#1a2238'
-const W = 1.5
+const W = 0.95
 const P = (d, extra = '') => `<path d="${d}"${extra && ' ' + extra}/>`
 const L = (d, extra = '') => P(d, `fill="none" ${extra}`)
 const D = (d) => P(d, `fill="${INK}" stroke="none"`)
@@ -33,12 +33,8 @@ const flower = (x, y, r, n = 6, a0 = 0) => [range(n).map((i) => {
   return C(px, py, r * 0.4)
 }), C(x, y, r * 0.3)]
 const leaf = (x, y, a, l, w = 0.3) => {
-  const v = range(3).map((i) => {
-    const [px, py] = at(x, y, a, l * (0.3 + i * 0.2))
-    return [-0.75, 0.75].map((k) => { const [qx, qy] = at(px, py, a + k, l * w * (0.62 - i * 0.12)); return `M${f(px)} ${f(py)}L${f(qx)} ${f(qy)}` }).join('')
-  }).join('')
   const [ex, ey] = at(x, y, a, l * 0.92)
-  return [P(lens(x, y, a, l, l * w)), L(`M${f(x)} ${f(y)}L${f(ex)} ${f(ey)}${v}`)]
+  return [P(lens(x, y, a, l, l * w)), L(`M${f(x)} ${f(y)}L${f(ex)} ${f(ey)}`)]
 }
 const palmTree = (x, y, h, len, lean = 0, rings = 7) => {
   const tx = x + lean, ty = y - h
@@ -134,14 +130,14 @@ const house = (x, y, w, h, o = {}) => {
   const n = o.n ?? 2
   const bw = (w - 16) / n
   return [
-    R(x, y, w, h), P(`M${x - 5} ${y}L${x + 5} ${y - 17}H${x + w - 5}L${x + w + 5} ${y}Z`), L(range(Math.round(w / 9) - 1).map((i) => `M${f(x + 9 + i * 9)} ${y - 17}L${f(x + 6 + i * 9.4)} ${y}`).join('')),
+    R(x, y, w, h), P(`M${x - 5} ${y}L${x + 5} ${y - 17}H${x + w - 5}L${x + w + 5} ${y}Z`), L(range(Math.round(w / 18) - 1).map((i) => `M${f(x + 18 + i * 18)} ${y - 17}L${f(x + 16 + i * 18.6)} ${y}`).join('')),
     range(n).map((i) => {
       const cx = x + 8 + bw * (i + 0.5)
       const dw = Math.min(17, bw * 0.62)
       return [P(`M${f(cx - dw / 2 - 2.5)} ${y + 50}V${y + 14}Q${f(cx)} ${y + 5} ${f(cx + dw / 2 + 2.5)} ${y + 14}V${y + 50}Z`), R(cx - dw / 2, y + 17, dw / 2, 33), R(cx, y + 17, dw / 2, 33)]
     }),
-    R(x + 4, y + 36, w - 8, 3.4), range(Math.round((w - 10) / 6)).map((i, _, a) => R(x + 6 + i * ((w - 14) / (a.length - 1)), y + 39, 2, 12)), R(x + 2, y + 51, w - 4, 5),
-    range(Math.round(w / 14)).map((i, _, a) => flower(x + 10 + i * ((w - 20) / (a.length - 1)), y + 58, 6.2, 5, i)),
+    R(x + 4, y + 36, w - 8, 3.4), range(Math.round((w - 10) / 13)).map((i, _, a) => R(x + 6 + i * ((w - 16.5) / (a.length - 1)), y + 39.4, 4.5, 11.6)), R(x + 2, y + 51, w - 4, 5),
+    range(Math.round(w / 24)).map((i, _, a) => flower(x + 13 + i * ((w - 26) / (a.length - 1)), y + 58, 9.5, 5, i)),
     o.door === false ? [] : [P(`M${f(x + w * 0.5 - 13)} ${y + h}V${y + h - 36}Q${f(x + w * 0.5)} ${y + h - 50} ${f(x + w * 0.5 + 13)} ${y + h - 36}V${y + h}Z`), R(x + w * 0.5 - 9, y + h - 34, 9, 34), R(x + w * 0.5, y + h - 34, 9, 34), Dot(x + w * 0.5 - 2.6, y + h - 16, 1.1), Dot(x + w * 0.5 + 2.6, y + h - 16, 1.1)],
   ]
 }

@@ -3,9 +3,10 @@ import type { Page } from '../types'
 import { Icon } from './icons'
 import { PageThumb } from './PageThumb'
 import { Btn } from './shared'
+import { seconds } from './TimeSheet'
 
 /** Tira de cuadros de una animación. `pages[0]` es el fondo. */
-export function AnimBar({ pages, index, playing, onPlay, onGo, onAdd, onCopy, onRemove, onMagic, onVideo }: {
+export function AnimBar({ pages, index, playing, onPlay, onGo, onAdd, onCopy, onRemove, onMagic, onVideo, onTime }: {
   pages: Page[]
   index: number
   playing: boolean
@@ -16,6 +17,7 @@ export function AnimBar({ pages, index, playing, onPlay, onGo, onAdd, onCopy, on
   onRemove(): void
   onMagic(): void
   onVideo(): void
+  onTime(): void
 }) {
   const list = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -27,13 +29,14 @@ export function AnimBar({ pages, index, playing, onPlay, onGo, onAdd, onCopy, on
       <button type="button" class={`play ${playing ? 'on' : ''}`} aria-label={playing ? 'Parar' : 'Ver la animación'} onClick={onPlay}><Icon n={playing ? 'pausa' : 'tocar'} fill={!playing} /></button>
       <div class="cels" ref={list}>
         {pages.map((p, i) => (
-          <button type="button" key={p.id} class={i ? 'cel' : 'cel fondo'} aria-current={i === index || undefined} aria-label={i ? `Cuadro ${i}` : 'Fondo'} onClick={() => onGo(i)}>
-            <PageThumb page={p} size={120} /><span>{i || 'Fondo'}</span>
+          <button type="button" key={p.id} class={i ? 'cel' : 'cel fondo'} aria-current={i === index || undefined} aria-label={i ? `Cuadro ${i}` : 'Fondo'} onClick={() => (i && i === index ? onTime() : onGo(i))}>
+            <PageThumb page={p} size={120} /><span>{i || 'Fondo'}</span>{!!i && p.ms && <em>{seconds(p.ms)}</em>}
           </button>
         ))}
         <button type="button" class="cel add" aria-label="Agregar cuadro" onClick={onAdd}><Icon n="mas" /></button>
       </div>
       <div class="anim-end">
+        <Btn icon="reloj" label="Cuánto dura este cuadro" class="wide-only" disabled={index === 0} onClick={onTime} />
         <Btn icon="duplicar" label="Repetir este cuadro" disabled={index === 0} onClick={onCopy} />
         <Btn icon="basura" label="Borrar este cuadro" class="wide-only" disabled={index === 0} onClick={onRemove} />
         <Btn icon="pelicula" label="Hacer video" class="wide-only" onClick={onVideo} />

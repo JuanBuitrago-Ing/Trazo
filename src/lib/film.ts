@@ -5,6 +5,9 @@ import { holdImages } from './images'
 export const FPS = { Lento: 6, Normal: 10, Rápido: 15 } as const
 export const DEFAULT_FPS = FPS.Normal
 
+/** Tiempo total de unos cuadros, en milisegundos. */
+export const lasts = (frames: Page[], fps: number) => frames.reduce((n, p) => n + (p.ms ?? 1000 / fps), 0)
+
 type Images = Map<string, HTMLImageElement>
 
 /** Lo dibujado en una página, sin el papel. */
@@ -27,6 +30,8 @@ export class Film {
   private shown = -1
   /** Vueltas que da `draw` de 0 a 1. */
   loops = 1
+  /** Lo que duran los cuadros que no tienen un tiempo propio. */
+  fps: number = DEFAULT_FPS
 
   private constructor(private frames: Page[], back: Page, private images: Images, private k: number) {
     for (const c of [this.canvas, this.back]) {
@@ -48,6 +53,18 @@ export class Film {
     return this.frames.length
   }
 
+  /** Lo que dura una vuelta, en milisegundos. */
+  get ms() {
+    return lasts(this.frames, this.fps)
+  }
+
+  /** El cuadro que toca en ese momento de la vuelta. */
+  at(ms: number) {
+    let left = ms
+    for (let i = 0; i < this.count; i++) if ((left -= this.frames[i].ms ?? 1000 / this.fps) < 0) return i
+    return this.count - 1
+  }
+
   private paint(ctx: CanvasRenderingContext2D, page: Page, paper: boolean) {
     ctx.setTransform(this.k, 0, 0, this.k, 0, 0)
     drawPage(ctx, page, page.els, { view: { x0: 0, y0: 0, x1: page.w, y1: page.h }, scale: this.k, paper, images: (s) => this.images.get(s) })
@@ -62,18 +79,17 @@ export class Film {
   }
 
   draw(t: number) {
-    const total = this.count * this.loops
-    this.frame(Math.min(total - 1, Math.floor(t * total)) % this.count)
+    this.frame(t >= 1 ? this.count - 1 : this.at((t * this.loops * this.ms) % this.ms))
   }
 }
 
 /** Repite la animación hasta que se llame lo que devuelve. */
-export function loop(film: Film, fps: number, step: (i: number) => void) {
+export function loop(film: Film, step: (i: number) => void) {
   let raf = 0
   let t0 = 0
   const tick = (now: number) => {
     t0 ||= now
-    const i = Math.floor(((now - t0) * fps) / 1000) % film.count
+    const i = film.at((now - t0) % film.ms)
     film.frame(i)
     step(i)
     raf = requestAnimationFrame(tick)

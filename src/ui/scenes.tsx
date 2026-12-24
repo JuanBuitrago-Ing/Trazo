@@ -2,6 +2,8 @@ import type { ComponentChildren } from 'preact'
 import { Icon } from './icons'
 import { PLACES } from './lugares'
 import { stickerUrl } from '../lib/stickers'
+import { boil } from '../lib/warp'
+import { NEONS, SKINS, TONES as SHADES } from './palette'
 import { Instrument } from './tools'
 import type { Tool } from '../types'
 
@@ -116,6 +118,50 @@ export const SCENES = {
         <g key={i} opacity={i ? 0 : 1}><circle cx={110 + i * 33} cy={[96, 52, 52, 96][i]} r="14" fill="#e8372e" /><A a="opacity" v={[0, 1, 2, 3, 4].map((k) => [1, 0.22, 0, 0][(k - i + 4) % 4])} t={[0, 0.25, 0.5, 0.75, 1]} jump /></g>
       ))}</Page>
       {[0, 1, 2, 3].map((i) => <g key={i} transform={`translate(${28 + i * 68} 142)`}><rect width="60" height="42" rx="6" fill="#fff" stroke="#d3dbeb" stroke-width="2" /><circle cx={12 + i * 12} cy={[31, 14, 14, 31][i]} r="6" fill="#e8372e" /><rect width="60" height="42" rx="6" fill="none" stroke="#2f55d4" stroke-width="4" opacity={i ? 0 : 1}><A a="opacity" v={[0, 1, 2, 3, 4].map((k) => (k % 4 === i ? 1 : 0))} t={[0, 0.25, 0.5, 0.75, 1]} jump /></rect></g>)}
+    </>
+  ),
+  corregir: () => {
+    const rough = 'M160 38C198 34 226 66 219 101C221 134 187 160 156 155C120 161 96 126 102 96C97 62 128 34 163 41'
+    return (
+      <>
+        <Page x={74} y={12} w={172} h={172}>
+          <g><Draw d={rough} w={5} from={0.05} to={0.5} tool="boligrafo" /><A a="opacity" v={[1, 1, 0, 0]} t={[0, 0.6, 0.64, 1]} /></g>
+          <circle cx="160" cy="97" r="59" fill="none" stroke="#2446c0" stroke-width="5"><A a="opacity" v={[0, 0, 1, 1, 0]} t={[0, 0.6, 0.64, 0.96, 1]} /></circle>
+          <g fill="#ffc531" stroke="#1a2238" stroke-width="1.500">{[[92, 40], [230, 42], [226, 160]].map(([x, y], i) => <path key={i} d={`M${x} ${y - 11}l3 8 8 3-8 3-3 8-3-8-8-3 8-3z`}><A a="opacity" v={[0, 0, 1, 0, 0]} t={[0, 0.62, 0.7, 0.88, 1]} /></path>)}</g>
+        </Page>
+        <Chip n="corregir" x={266} y={80} on />
+      </>
+    )
+  },
+  colores: () => (
+    <>
+      <rect x="66" y="12" width="188" height="176" rx="18" fill="#fff" />
+      {SHADES.map((c, i) => <rect key={c + i} x={78 + (i % 12) * 13.67} y={26 + Math.floor(i / 12) * 12} width="14" height="12.300" fill={c} />)}
+      {SKINS.map((c, i) => <rect key={c} x={78 + i * 13.67} y="154" width="14" height="10" fill={c} />)}
+      {NEONS.map((c, i) => <rect key={c} x={78 + i * 13.67} y="168" width="14" height="10" fill={c} />)}
+      <Finger at={['112 62', '112 62', '186 86', '186 86', '216 158', '216 158']} t={[0, 0.25, 0.4, 0.6, 0.75, 1]} press={[0.1, 0.9]} />
+    </>
+  ),
+  lineas: () => {
+    const base = [[160, 32], [178, 76], [226, 80], [189, 111], [201, 158], [160, 132], [119, 158], [131, 111], [94, 80], [142, 76]]
+    const pts = base.flatMap(([x, y], i) => { const [a, b] = base[(i + 1) % 10]; return [0, 1, 2, 3, 4, 5].map((k) => [x + ((a - x) * k) / 6, y + ((b - y) * k) / 6]) })
+    const d = [0, 1, 2].map((v) => { const f = boil(330, v); return 'M' + pts.map(([x, y]) => { const [dx, dy] = f(x, y); return `${(x + dx).toFixed(1)} ${(y + dy).toFixed(1)}` }).join('L') + 'Z' })
+    return (
+      <Page x={34} w={252}>
+        <path d={d[0]} fill="#ffc531" stroke="#1a2238" stroke-width="5" stroke-linejoin="round">{!calm && <animate attributeName="d" values={d.join(';')} calcMode="discrete" dur=".6s" repeatCount="indefinite" />}</path>
+        <path d="M146 92v5M174 92v5M148 110Q160 119 172 110" fill="none" stroke="#1a2238" stroke-width="5" stroke-linecap="round" />
+      </Page>
+    )
+  },
+  tiempo: () => (
+    <>
+      <Page x={84} y={12} w={152} h={108}>{['0,1 s', '2 s', '0,5 s'].map((s, i) => (
+        <g key={s} opacity={i ? 0 : 1}><circle cx={120 + i * 40} cy={[84, 44, 84][i]} r="15" fill="#e8372e" /><A a="opacity" v={[0, 1, 2, 3].map((k) => (k % 3 === i ? 1 : 0))} t={[0, 0.12, 0.72, 1]} jump /></g>
+      ))}</Page>
+      {['0,1 s', '2 s', '0,5 s'].map((s, i) => (
+        <g key={s} transform={`translate(${42 + i * 82} 134)`}><rect width="72" height="50" rx="7" fill="#fff" stroke="#d3dbeb" stroke-width="2" /><circle cx={16 + i * 16} cy={[37, 20, 37][i]} r="7" fill="#e8372e" /><rect x="28" y="4" width="40" height="17" rx="6" fill="#ffc531" /><text x="48" y="17" text-anchor="middle" font-size="12" font-weight="700" fill="#1a2238">{s}</text>
+          <rect width="72" height="50" rx="7" fill="none" stroke="#2f55d4" stroke-width="4" opacity={i ? 0 : 1}><A a="opacity" v={[0, 1, 2, 3].map((k) => (k % 3 === i ? 1 : 0))} t={[0, 0.12, 0.72, 1]} jump /></rect></g>
+      ))}
     </>
   ),
   animar: () => (

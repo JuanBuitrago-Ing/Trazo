@@ -1,9 +1,15 @@
-// Los dibujos salen de `node scripts/laminas.mjs`.
+// Los dibujos salen de `node scripts/laminas.mjs`, o de una imagen con `scripts/lamina-foto.py`.
 const files = import.meta.glob<string>('./laminas/*.svg', { eager: true, query: '?url', import: 'default' })
 
-export interface Lamina { id: string; name: string; art: string }
+/** `w` y `h` son las medidas del dibujo. `fine`: tiene muchos espacios pequeños. */
+export interface Lamina { id: string; name: string; art: string; w: number; h: number; fine: boolean }
+
+const FINE = new Set(['guatape', 'cartagena', 'monserrate', 'cocora', 'chiva', 'finca', 'frailejones', 'silleta', 'amazonas', 'mandala', 'mola', 'vueltiao', 'mariposa'])
+/** Las que no miden 300 x 420. */
+const SIZE: Record<string, [number, number]> = { guatape: [300, 410] }
 
 export const LAMINAS: Lamina[] = ([
+  ['guatape', 'Guatapé y la Piedra del Peñol'],
   ['ballena', 'Ballena de Nuquí'],
   ['guacamaya', 'Guacamaya'],
   ['jaguar', 'Jaguar'],
@@ -28,4 +34,7 @@ export const LAMINAS: Lamina[] = ([
   ['vueltiao', 'Sombrero vueltiao'],
   ['mola', 'Mola guna'],
   ['mandala', 'Mandala'],
-] as const).map(([id, name]) => ({ id, name, art: files[`./laminas/${id}.svg`] }))
+] as const).map(([id, name]) => {
+  const [w, h] = SIZE[id] ?? [300, 420]
+  return { id, name, w, h, art: files[`./laminas/${id}.svg`], fine: FINE.has(id) }
+})

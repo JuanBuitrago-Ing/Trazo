@@ -83,11 +83,11 @@ export async function photoLines(photo: string, dark = false) {
 }
 
 /** Guarda una lámina con lo blanco vuelto transparente, para pintar por debajo de las líneas. */
-export async function sheetLines(url: string) {
+export async function sheetLines(url: string, ratio: number) {
   const img = new Image()
   img.src = url
   await img.decode()
-  const { c, ctx, data } = await toCanvas(img, 2000, 2800)
+  const { c, ctx, data } = await toCanvas(img, 2000, Math.round(2000 / ratio))
   const d = data.data
   for (let i = 0; i < d.length; i += 4) {
     const a = ((255 - d[i]) * 255) / (255 - INK[0])

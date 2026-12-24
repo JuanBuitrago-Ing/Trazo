@@ -12,7 +12,7 @@ import { newPerspective, type Guide } from '../lib/guides'
 import { cel, DEFAULT_FPS, Film, FPS, loop } from '../lib/film'
 import { getImage, imagesOf } from '../lib/images'
 import { blankPage, kindOf, storeImage } from '../lib/library'
-import { BASE, layersOf } from '../lib/layers'
+import { BASE, layerId, layersOf } from '../lib/layers'
 import { android } from '../lib/native'
 import { photoLines, sheetLines } from '../lib/lines'
 import { animate, MAX_FRAMES, type Motion } from '../lib/motion'
@@ -43,6 +43,7 @@ import { COVER_COLORS, coverVars, Weave } from './covers'
 import { dragLeaf, turnLeaf } from './turn'
 import { Btn, load, Menu, pickFile, save, Sheet, toast } from './shared'
 import { Study, type StudyMode } from './Study'
+import { TimeSheet } from './TimeSheet'
 import { PALETTE, SIZES, Tray } from './Tray'
 import { VideoSheet } from './VideoSheet'
 
@@ -58,11 +59,13 @@ interface Prefs {
   font: TextFont
   /** Convertir la letra a mano al hacer una pausa. */
   toText: boolean
+  /** Corregir figuras y líneas al dibujar. */
+  tidy: boolean
 }
-const PREFS: Prefs = { tool: 'pluma', colors: {}, sizes: {}, recent: [], shape: 'rect', fill: false, eraserWhole: false, finger: 'auto', font: 'normal', toText: false }
+const PREFS: Prefs = { tool: 'pluma', colors: {}, sizes: {}, recent: [], shape: 'rect', fill: false, eraserWhole: false, finger: 'auto', font: 'normal', toText: false, tidy: false }
 
 const toState = (p: Prefs): ToolState => ({
-  tool: p.tool, shape: p.shape, fill: p.fill, eraserWhole: p.eraserWhole, finger: p.finger,
+  tool: p.tool, shape: p.shape, fill: p.fill, eraserWhole: p.eraserWhole, finger: p.finger, tidy: p.tidy,
   color: p.colors[p.tool] ?? DEFAULT_COLORS[p.tool as keyof typeof DEFAULT_COLORS] ?? PALETTE[0],
   size: p.sizes[p.tool] ?? SIZES[p.tool].list[1],
 })
@@ -85,7 +88,7 @@ let clipboard: El[] = []
 /** Con qué se abre un dibujo nuevo. */
 export interface Start { lamina?: string; foto?: File; calcar?: File; simetria?: true; personaje?: string }
 
-type Panel = 'paginas' | 'papel' | 'dibujar' | 'laminas' | 'video' | 'stickers' | 'exportar' | 'letra' | 'movimiento' | 'personajes' | null
+type Panel = 'paginas' | 'papel' | 'dibujar' | 'laminas' | 'video' | 'stickers' | 'exportar' | 'letra' | 'movimiento' | 'personajes' | 'tiempo' | null
 
 export function Editor({ notebook, start, onClose, onHelp }: { notebook: Notebook; start?: Start; onClose(n: Notebook): void; onHelp(topic?: string): void }) {
   const kind = kindOf(notebook)
@@ -319,7 +322,8 @@ export function Editor({ notebook, start, onClose, onHelp }: { notebook: Noteboo
       const k = Math.min((w - 32) / page().w, (h - 32) / page().h)
       Object.assign(f.canvas.style, { width: `${page().w * k}px`, height: `${page().h * k}px` })
       cinema.current.replaceChildren(f.canvas)
-      stop = loop(f, fps, (i) => cinema.current?.style.setProperty('--at', `${(i + 1) / f.count}`))
+      f.fps = fps
+      stop = loop(f, (i) => cinema.current?.style.setProperty('--at', `${(i + 1) / f.count}`))
     })
     return () => {
       alive = false
@@ -332,21 +336,33 @@ export function Editor({ notebook, start, onClose, onHelp }: { notebook: Noteboo
     rerender()
   }
 
+  /** Lo escogido con el lazo o, si no hay nada, todo lo que se ve en el cuadro. */
+  const target = () => {
+    const some = engine.current!.selection()
+    const shown = new Set(layersOf(page()).filter((l) => l.visible && l.role !== 'calco').map((l) => l.id))
+    return some.length ? some : page().els.filter((e) => shown.has(layerId(e)))
+  }
+
+  /** `null`: vuelve a durar lo que diga la velocidad. */
+  const setTime = (ms: number | null, all: boolean) => {
+    const only = page().id
+    pages.current.forEach((p, i) => i && (all || p.id === only) && setPage({ ...p, ms: ms ?? undefined }))
+    rerender()
+  }
+
   const magic = () => {
     closeText()
-    if (engine.current!.selection().length) return setPanel('movimiento')
     if (!index.current) return toast('El fondo se queda quieto. Escoge un cuadro para dar vida a algo.')
-    if (!page().els.length) return setPanel('personajes')
-    setPrefs({ tool: 'lazo' })
-    toast('Encierra lo que quieres que se mueva', 'Traer un personaje', () => setPanel('personajes'))
+    setPanel(target().length ? 'movimiento' : 'personajes')
   }
 
   const giveLife = (m: Motion) => {
     setPanel(null)
-    const els = engine.current!.selection()
+    const els = target()
     if (!els.length || !index.current) return
     if (m !== 'camino') return void makeCels(els, m)
     pathFor.current = els
+    engine.current!.straight = false
     engine.current!.clearSelection()
     setGuide(null)
     setPrefs({ tool: 'boligrafo' })
@@ -516,6 +532,7 @@ export function Editor({ notebook, start, onClose, onHelp }: { notebook: Noteboo
         return toast('Dibuja una línea más larga: por ahí va a pasar')
       }
       pathFor.current = null
+      engine.current!.straight = true
       engine.current!.undo()
       setPrefs({ tool: 'lazo' })
       return void makeCels(els, 'camino', s.p)
@@ -558,7 +575,7 @@ export function Editor({ notebook, start, onClose, onHelp }: { notebook: Noteboo
   const pickColor = (c: string) => {
     const known = PALETTE.includes(c) || prefsRef.current.recent.includes(c)
     const { tool, colors, recent } = prefsRef.current
-    setPrefs({ colors: { ...colors, [tool]: c }, recent: known ? recent : [c, ...recent].slice(0, 5) })
+    setPrefs({ colors: { ...colors, [tool]: c }, recent: known ? recent : [c, ...recent].slice(0, 12) })
     if (textRef.current) patchText({ c })
   }
 
@@ -719,7 +736,10 @@ export function Editor({ notebook, start, onClose, onHelp }: { notebook: Noteboo
     setBusy('')
   }
 
-  const colorLamina = (id: string) => colorPage(async () => ({ src: await sheetLines(LAMINAS.find((l) => l.id === id)!.art), w: 300, h: 420, full: true }))
+  const colorLamina = (id: string) => colorPage(async () => {
+    const { art: url, w, h } = LAMINAS.find((l) => l.id === id)!
+    return { src: await sheetLines(url, w / h), w, h, full: true }
+  })
   const colorPhoto = (f: Blob) => colorPage(async () => {
     const photo = await storeImage(f)
     const src = await photoLines(photo.id)
@@ -825,8 +845,7 @@ export function Editor({ notebook, start, onClose, onHelp }: { notebook: Noteboo
       else if (mod && k === 'x' && en.selection().length) {
         clipboard = en.selection()
         en.deleteSelection()
-      } else if (mod && k === 'v' && clipboard.length) pasteEls()
-      else if (mod && k === '0') en.fit(true)
+      } else if (mod && k === '0') en.fit(true)
       else if (mod && (k === '+' || k === '=')) en.zoomBy(1.25)
       else if (mod && k === '-') en.zoomBy(0.8)
       else if (k === 'delete' || k === 'backspace') en.deleteSelection()
@@ -836,8 +855,21 @@ export function Editor({ notebook, start, onClose, onHelp }: { notebook: Noteboo
       else return
       e.preventDefault()
     }
+    // Pegar llega aparte: puede ser una imagen copiada de otra app.
+    const paste = (e: ClipboardEvent) => {
+      if ((e.target as HTMLElement).closest?.('input,textarea,.study') || !engine.current) return
+      const f = [...(e.clipboardData?.files ?? [])].find((x) => x.type.startsWith('image/'))
+      if (f) void placePhoto(f)
+      else if (clipboard.length) pasteEls()
+      else return
+      e.preventDefault()
+    }
     window.addEventListener('keydown', key)
-    return () => window.removeEventListener('keydown', key)
+    window.addEventListener('paste', paste)
+    return () => {
+      window.removeEventListener('keydown', key)
+      window.removeEventListener('paste', paste)
+    }
   }, [])
 
   const pasteEls = () => {
@@ -856,15 +888,29 @@ export function Editor({ notebook, start, onClose, onHelp }: { notebook: Noteboo
     en.select([id])
   }
 
-  const addPhoto = () => pickFile('image/*', async (f) => {
+  const placePhoto = async (f: Blob) => {
     try {
       const { id, w, h } = await storeImage(f)
       const k = Math.min(1, (page().w * 0.6) / w, (page().h * 0.5) / h)
       insert(id, w * k, h * k)
+      if (film && index.current) toast('Acomódala y toca Dar vida para que se mueva')
     } catch {
       toast('No se pudo abrir esa imagen')
     }
-  })
+  }
+  const addPhoto = () => pickFile('image/*', (f) => void placePhoto(f))
+  /** Una imagen copiada en otra app. El navegador puede pedir permiso. */
+  const pastePhoto = async () => {
+    try {
+      for (const item of await navigator.clipboard.read()) {
+        const type = item.types.find((t) => t.startsWith('image/'))
+        if (type) return void placePhoto(await item.getType(type))
+      }
+      toast('No hay ninguna imagen copiada')
+    } catch {
+      toast('No se pudo pegar. Usa el botón de agregar imagen.')
+    }
+  }
 
   const addPdf = () => pickFile('application/pdf,.pdf', async (f) => {
     closeText()
@@ -1079,10 +1125,15 @@ export function Editor({ notebook, start, onClose, onHelp }: { notebook: Noteboo
                   { icon: 'varita', label: 'Traer un personaje', run: () => setPanel('personajes') },
                   { icon: 'ojo', label: ghost ? 'Cuadro anterior: se ve' : 'Cuadro anterior: escondido', run: () => { setGhost(!ghost); void showUnder(!ghost) } },
                   { icon: 'tocar', label: `Velocidad: ${Object.entries(FPS).find(([, n]) => n === fps)?.[0].toLowerCase() ?? fps}`, run: () => { const l = Object.values(FPS) as number[]; setFps(l[(l.indexOf(fps) + 1) % l.length]) } },
+                  ...(index.current ? [
+                    { icon: 'reloj', label: 'Cuánto dura este cuadro', run: () => setPanel('tiempo') },
+                    { icon: 'duplicar', label: 'Repetir este cuadro', run: () => void addCel(true) },
+                  ] : []),
                   { icon: 'paginas', label: 'Ordenar los cuadros', run: () => { closeText(); void flush(); setPanel('paginas') } },
                   ...(index.current ? [{ icon: 'basura', label: 'Borrar este cuadro', run: () => void removePage(index.current) }] : []),
                   { icon: 'pelicula', label: 'Hacer video', run: () => { closeText(); setPanel('video') } },
                 ] : []),
+                ...(!android && 'read' in (navigator.clipboard ?? {}) ? [{ icon: 'imagen', label: 'Pegar una imagen copiada', run: () => void pastePhoto() }] : []),
                 { icon: 'sticker', label: 'Stickers', run: () => setPanel('stickers') },
                 ...(art ? [] : [
                   { icon: 'pdf', label: 'Agregar un PDF', run: addPdf },
@@ -1114,6 +1165,7 @@ export function Editor({ notebook, start, onClose, onHelp }: { notebook: Noteboo
           pages={pages.current} index={index.current} playing={playing} onPlay={togglePlay}
           onGo={(i) => { setPlaying(false); goTo(i) }} onAdd={() => { setPlaying(false); void addCel() }} onCopy={() => { setPlaying(false); void addCel(true) }}
           onRemove={() => { setPlaying(false); void removePage(index.current) }} onMagic={() => { setPlaying(false); magic() }} onVideo={() => { closeText(); setPlaying(false); setPanel('video') }}
+          onTime={() => { closeText(); setPlaying(false); setPanel('tiempo') }}
         />
       )}
       {playing && <div class="cinema" ref={cinema} role="button" aria-label="Parar la animación" onPointerDown={() => setPlaying(false)} />}
@@ -1200,6 +1252,7 @@ export function Editor({ notebook, start, onClose, onHelp }: { notebook: Noteboo
           setPrefs({ sizes: { ...prefs.sizes, [prefs.tool]: n } })
           if (textRef.current) patchText({ size: n })
         }}
+        onTidy={() => { setPrefs({ tidy: !prefs.tidy }); toast(prefs.tidy ? 'Corrección apagada: queda tal como lo dibujas' : 'Corrección prendida. Si no te gusta un arreglo, deshaz una vez.') }}
         onPatch={setPrefs} onHide={() => hideBars(true)}
       />}
 
@@ -1210,8 +1263,9 @@ export function Editor({ notebook, start, onClose, onHelp }: { notebook: Noteboo
         />
       )}
       {panel === 'laminas' && <LaminaSheet onPick={(id) => void colorLamina(id)} onPhoto={(f) => void colorPhoto(f)} onClose={() => setPanel(null)} />}
-      {panel === 'movimiento' && <MotionSheet onPick={giveLife} onClose={() => setPanel(null)} />}
+      {panel === 'movimiento' && <MotionSheet whole={!sel} onLasso={() => { setPanel(null); setPrefs({ tool: 'lazo' }); toast('Encierra lo que quieres mover y toca Dar vida') }} onCast={() => setPanel('personajes')} onPick={giveLife} onClose={() => setPanel(null)} />}
       {panel === 'personajes' && <CastSheet title="Escoge un personaje" onPick={(k) => k && addCharacter(k)} onClose={() => setPanel(null)} />}
+      {panel === 'tiempo' && film && index.current > 0 && <TimeSheet pages={pages.current} index={index.current} fps={fps} onSet={setTime} onClose={() => setPanel(null)} />}
       {panel === 'video' && film && <AnimSheet notebook={nb.current} pages={pages.current} fps={fps} onFps={setFps} onClose={() => setPanel(null)} />}
       {panel === 'video' && p && !film && <VideoSheet notebook={nb.current} page={p} onClose={() => setPanel(null)} />}
       {panel === 'stickers' && (

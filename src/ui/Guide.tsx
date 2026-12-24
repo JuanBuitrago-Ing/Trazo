@@ -33,7 +33,9 @@ const TOPICS: Topic[] = [
   },
   {
     id: 'dibujo', name: 'Dibujar', hint: 'Colorear, calcar, mandalas y más', ave: 'guacamaya', tone: 'rojo', steps: [
-      { id: 'colorear', title: 'Colorea dibujos de Colombia', text: 'En Dibujo, toca Colorear. Escoge uno de los 24 dibujos o usa una foto tuya, y toca cada espacio para pintarlo.' },
+      { id: 'colorear', title: 'Colorea dibujos de Colombia', text: 'En Dibujo, toca Colorear. Hay láminas sencillas y con detalle, o usa una foto tuya, y toca cada espacio para pintarlo.' },
+      { id: 'corregir', title: 'Corrige lo que dibujas', text: 'Prende el botón del círculo con estrellitas. Tus círculos quedan redondos, las estrellas parejas y las líneas sin temblor. Si no te gusta un arreglo, deshaz una vez.' },
+      { id: 'colores', title: 'Todos los colores', text: 'Toca el círculo arcoíris para ver más de 150 tonos, con pieles y neón. El más te deja crear el tuyo, y los que usas quedan guardados.' },
       { id: 'balde', title: 'El balde y el gotero', text: 'El balde llena un espacio cerrado con un toque. El gotero copia cualquier color de tu dibujo.' },
       { id: 'calcar', title: 'Calca una foto', text: 'En Dibujo, toca Calcar y escoge la foto. Queda clarita debajo para repasarla, y al final se quita.' },
       { id: 'mandala', title: 'Mandalas y espejo', text: 'En Dibujo, toca Mandala. Dibujas un lado y el resto sale solo. Puedes escoger cuántas puntas quieres.' },
@@ -45,9 +47,11 @@ const TOPICS: Topic[] = [
   {
     id: 'animar', name: 'Animar', hint: 'Dale vida a tus dibujos', ave: 'corocora', tone: 'cielo', steps: [
       { id: 'animar', title: 'Empieza una animación', text: 'En Dibujo, toca Animar. Escoge un personaje listo, como la chiva o el colibrí, o empieza con tu propio dibujo.' },
-      { id: 'vida', title: 'Dale vida', text: 'Encierra el dibujo con el lazo, toca Dar vida y escoge cómo se mueve: salta, gira, late o pasea. Los cuadros se hacen solos.' },
+      { id: 'vida', title: 'Dale vida', text: 'Dibuja o pega una imagen y toca Dar vida. Escoge si salta, gira, palpita o flota, y los cuadros se hacen solos. Con el lazo mueves solo una parte.' },
+      { id: 'lineas', title: 'Líneas que se mueven', text: 'En Dar vida, prueba Líneas vivas, Ondear o Zigzag. El dibujo se queda en su puesto, pero sus líneas no paran. Se suman a cualquier otro movimiento.' },
       { id: 'camino', title: 'Dibújale el camino', text: 'En Dar vida, escoge Seguir un camino y traza por dónde va a pasar.' },
       { id: 'cuadros', title: 'Anima cuadro por cuadro', text: 'Dibuja, toca el más y haz el dibujo un poquito más adelante. El cuadro anterior se ve clarito para guiarte.' },
+      { id: 'tiempo', title: 'Cuánto dura cada cuadro', text: 'Toca otra vez el cuadro que estás viendo, o el reloj, y escoge los segundos. Puedes cambiar solo ese o todos a la vez.' },
       { id: 'fondo', title: 'El fondo se queda quieto', text: 'Toca Fondo, al comienzo de la tira, y dibuja ahí el paisaje. Se ve en todos los cuadros sin repetirlo.' },
       { id: 'pelicula', title: 'Mírala y guárdala en video', text: 'Con el botón rojo la ves moverse. En Hacer video escoges si va lenta, normal o rápida, y la descargas o la compartes.' },
     ],

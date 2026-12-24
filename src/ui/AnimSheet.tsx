@@ -27,7 +27,8 @@ export function AnimSheet({ notebook, pages, fps, onFps, onClose }: { notebook: 
     box.current!.replaceChildren(film.canvas)
     setVideo(null)
     setOver(false)
-    const lap = (film.count / fps) * 1000
+    film.fps = fps
+    const lap = film.ms
     film.loops = Math.ceil(MIN_MS / lap)
     // Se graba igual que el video de un dibujo: solo necesita el lienzo y `draw`.
     return play(film as unknown as Timelapse, lap * film.loops, {

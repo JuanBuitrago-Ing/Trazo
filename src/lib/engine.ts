@@ -3,6 +3,7 @@ import { isInk, uid } from '../types'
 import { drawEl, drawPage } from './draw'
 import { inFill, outline, region, toPage as ringsToPage } from './fill'
 import { erase, hitTest, inLasso, recognize, round, transform, unionBounds, type Move, type Pt, type Rect } from './geometry'
+import { tidy } from './tidy'
 import { copies, copyEl, copyPoint, copyTransform, drawGuide, onRail, onRuler, railFor, RULER, rulerLength, settleAngle, type Copy, type Guide, type Rail } from './guides'
 import { getImage, imagesOf, onImage } from './images'
 import { frontLayer, layerId, layersOf } from './layers'
@@ -17,6 +18,8 @@ export interface ToolState {
   eraserWhole: boolean
   /** `auto`: el dedo dibuja hasta que aparece un lápiz. */
   finger: 'auto' | 'si' | 'no'
+  /** Corrige lo que se dibuja: figuras perfectas y líneas sin temblor. */
+  tidy: boolean
 }
 
 interface Snap { els: El[]; layers: Layer[] }
@@ -323,6 +326,9 @@ export class Engine {
     this.guide = g
     this.on.guide(g)
   }
+
+  /** Se apaga mientras se dibuja el camino de una animación. */
+  straight = true
 
   private mirrors(): Copy[] {
     return this.guide?.k === 'simetria' ? copies(this.guide.n) : []
@@ -1502,6 +1508,7 @@ export class Engine {
     switch (d.k) {
       case 'ink':
         this.append(this.withCopies(d.snapped ?? d.stroke))
+        if (this.state.tidy && this.straight && !d.snapped && !d.rail && !d.seek) this.tidyUp(d.stroke)
         if (this.guide?.k !== 'simetria') this.on.stroke(d.stroke, !!d.snapped)
         break
       case 'erase':
@@ -1569,6 +1576,15 @@ export class Engine {
     ctx.restore()
     this.paintLive()
     this.dirtyLive = false
+  }
+
+  /** Corrige lo que se acaba de dibujar. Va en un paso aparte: al deshacer vuelve el trazo como era. */
+  private tidyUp(s: Stroke) {
+    const mine = this.els.find((e) => e.id === s.id)
+    const better = mine?.t === 'trazo' && tidy(mine)
+    if (!better) return
+    const ids = new Map(this.withCopies(better).map((e) => [e.id, e]))
+    this.commit(this.els.map((e) => ids.get(e.id) ?? e))
   }
 
   private cancel = (e: PointerEvent) => {

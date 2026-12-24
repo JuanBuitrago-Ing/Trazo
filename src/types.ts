@@ -7,7 +7,13 @@ export type TextFont = 'normal' | 'cursiva' | 'mono'
  * `l` es la capa; si falta, es la primera. `rec` y `at` dicen en qué grabación
  * y en qué milisegundo se hizo.
  */
-export interface InLayer { l?: string; rec?: string; at?: number }
+export interface InLayer {
+  l?: string
+  rec?: string
+  at?: number
+  /** Cómo se mueven sus líneas en una animación, para no perderlo al darle otro movimiento. */
+  fx?: 'vivas' | 'ondear' | 'zigzag'
+}
 
 export interface Recording { id: string; name: string; ms: number; created: number }
 
@@ -68,6 +74,8 @@ export interface ImageEl extends Box {
   alt?: string
   /** `src` es la versión de solo líneas. */
   lines?: boolean
+  /** Ondulada de lado a lado: alto y largo de la ola, y en qué momento va. */
+  bend?: { a: number; l: number; t: number; zig?: boolean }
 }
 
 /** Mancha del balde de pintura. Cada lista es un contorno x, y…; los de adentro son huecos. */
@@ -101,6 +109,8 @@ export interface Page {
   inf?: boolean
   /** De abajo hacia arriba. Si falta, hay una sola capa. */
   layers?: Layer[]
+  /** Lo que dura este cuadro de una animación, en milisegundos. Si falta, lo dice la velocidad. */
+  ms?: number
   els: El[]
 }
 

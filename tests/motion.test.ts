@@ -34,7 +34,7 @@ describe('dar vida', () => {
     expect(two.every((p, i) => !i || p.els.length === 2)).toBe(true)
   })
 
-  it.each(Object.keys(MOTIONS).filter((m) => m !== 'camino') as Motion[])('%s empieza donde estaba', (m) => {
+  it.each(Object.keys(MOTIONS).filter((m) => m !== 'camino' && !MOTIONS[m as Motion].lines) as Motion[])('%s empieza donde estaba', (m) => {
     const out = animate([page('fondo'), page('a', [ball('x')])], 1, [ball('x')], m, ids())
     const [x, y] = mid(out[1].els[0])
     expect(x).toBeCloseTo(200, 1)

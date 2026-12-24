@@ -1,4 +1,4 @@
-import type { El, FillEl, Layer, Page, ShapeEl, TextEl, TextFont } from '../types'
+import type { El, FillEl, ImageEl, Layer, Page, ShapeEl, TextEl, TextFont } from '../types'
 import { bounds, type Rect } from './geometry'
 import { getImage } from './images'
 import { drawStroke } from './ink'
@@ -11,7 +11,7 @@ export function inkOn(color: string, dark: boolean) {
   const n = parseInt(color.slice(1), 16)
   const lum = (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255
   if (dark && lum < 0.24) return '#eef1f8'
-  if (!dark && lum > 0.93) return '#1a2238'
+  if (!dark && lum > 0.93 && color !== '#ffffff') return '#1a2238'
   return color
 }
 
@@ -143,6 +143,19 @@ function drawFill(ctx: CanvasRenderingContext2D, el: FillEl, color: string) {
   ctx.drawImage(scratch, 0, 0)
 }
 
+/** Una imagen que ondea: se dibuja en tiras, cada una un poco más arriba o más abajo. */
+function drawBent(ctx: CanvasRenderingContext2D, img: HTMLImageElement, { w, h, bend }: ImageEl) {
+  const { a, l, t, zig } = bend!
+  const n = Math.max(24, Math.min(160, Math.ceil(Math.abs(w) / 4)))
+  const [sw, dw] = [img.naturalWidth / n, w / n]
+  for (let i = 0; i < n; i++) {
+    const u = ((i + 0.5) * dw) / l - t
+    const y = a * (zig ? 4 * Math.abs(u - Math.floor(u + 0.5)) - 1 : Math.sin(u * Math.PI * 2))
+    // Las tiras se montan un poquito para que no se vea la unión.
+    ctx.drawImage(img, i * sw, 0, sw, img.naturalHeight, -w / 2 + i * dw, -h / 2 + y, dw + (i < n - 1 ? 0.6 : 0), h)
+  }
+}
+
 type Images = (src: string) => HTMLImageElement | undefined
 
 export function drawEl(ctx: CanvasRenderingContext2D, el: El, dark: boolean, images: Images = getImage) {
@@ -158,7 +171,8 @@ export function drawEl(ctx: CanvasRenderingContext2D, el: El, dark: boolean, ima
     const img = images(el.src)
     ctx.translate(el.cx, el.cy)
     ctx.rotate(el.r)
-    if (img) ctx.drawImage(img, -el.w / 2, -el.h / 2, el.w, el.h)
+    if (img && el.bend) drawBent(ctx, img, el)
+    else if (img) ctx.drawImage(img, -el.w / 2, -el.h / 2, el.w, el.h)
     else {
       ctx.fillStyle = 'rgba(128,140,165,.18)'
       ctx.fillRect(-el.w / 2, -el.h / 2, el.w, el.h)
