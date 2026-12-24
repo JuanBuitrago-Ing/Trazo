@@ -27,8 +27,8 @@ def ok(name, good, extra=''):
 
 
 def tree():
-    sh('uiautomator dump /sdcard/v.xml')
-    return sh('cat /sdcard/v.xml')
+    out = sh('rm -f /sdcard/v.xml; uiautomator dump /sdcard/v.xml')
+    return sh('cat /sdcard/v.xml') if 'dumped' in out else out
 
 
 def find(text, xml=None):
@@ -42,17 +42,26 @@ def find(text, xml=None):
     return None
 
 
-def tap(text, wait=25):
+def seen(text, wait=40):
     end = time.time() + wait
     while time.time() < end:
         at = find(text)
         if at:
-            sh(f'input tap {at[0]} {at[1]}')
-            time.sleep(1.5)
-            return True
+            return at
         time.sleep(1)
-    ok(f'tocar {text}', False)
-    return False
+    return None
+
+
+def tap(text, wait=40):
+    at = seen(text, wait)
+    if not at:
+        xml = tree()
+        shot('falta')
+        ok(f'tocar {text}', False, ' | '.join(t for t in re.findall(r'(?:text|content-desc)="([^"]+)"', xml))[:600] or xml[:300])
+        return False
+    sh(f'input tap {at[0]} {at[1]}')
+    time.sleep(1.5)
+    return True
 
 
 def shot(name):
@@ -88,7 +97,7 @@ for _ in range(12):
     time.sleep(3)
     xml = tree()
 shot('biblioteca')
-ok('se ve la biblioteca', find('Nuevo cuaderno', xml) is not None, xml[-600:])
+ok('se ve la biblioteca', find('Nuevo cuaderno', xml) is not None)
 
 if tap('Dibujar') and tap('Colorear') and tap('Ballena'):
     time.sleep(5)
@@ -98,7 +107,7 @@ if tap('Dibujar') and tap('Colorear') and tap('Ballena'):
     sh(f'input tap {w // 2} {h * 45 // 100}')
     time.sleep(2)
     shot('lamina')
-    ok('se puede deshacer', find('Deshacer') is not None)
+    ok('se puede deshacer', seen('Deshacer') is not None)
     tap('Exportar')
     tap('Descargar')
     time.sleep(5)
@@ -122,15 +131,13 @@ if tap('Dibujar') and tap('Colorear') and tap('Ballena'):
         tap('Cerrar')
     sh('input keyevent BACK')
     time.sleep(3)
-    ok('el botón de volver lleva a los cuadernos', find('Abrir Dibujo del') is not None)
+    ok('el botón de volver lleva a los cuadernos', seen('Abrir Dibujo del') is not None)
     sh(f'am force-stop {PKG}')
     sh(f'am start -W -n {PKG}/.Main')
-    time.sleep(7)
-    ok('los cuadernos siguen al cerrar y abrir', find('Abrir Dibujo del') is not None)
+    ok('los cuadernos siguen al cerrar y abrir', seen('Abrir Dibujo del') is not None)
     r = adb('install', '-r', 'public/Trazo.apk')
     sh(f'am start -W -n {PKG}/.Main')
-    time.sleep(7)
-    ok('los cuadernos siguen al actualizar', find('Abrir Dibujo del') is not None)
+    ok('los cuadernos siguen al actualizar', seen('Abrir Dibujo del') is not None)
     tap('Abrir Dibujo del')
     time.sleep(3)
     if tap('Audio'):

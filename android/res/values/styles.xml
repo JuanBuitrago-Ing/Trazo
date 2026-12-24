@@ -1,9 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="fondo">#ffffff</color>
+    <color name="barra">#ffffff</color>
     <style name="Trazo" parent="@android:style/Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/fondo</item>
         <item name="android:statusBarColor">@color/fondo</item>
+        <item name="android:navigationBarColor">@color/barra</item>
+        <item name="android:windowLightNavigationBar">true</item>
         <item name="android:colorAccent">#2f55d4</item>
         <item name="android:windowLightStatusBar">true</item>
     </style>
