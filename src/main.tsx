@@ -6,6 +6,8 @@ import { useState } from 'preact/hooks'
 import type { Notebook } from './types'
 import { android } from './lib/native'
 import { Editor, type Start } from './ui/Editor'
+import { closeBook, openBook } from './ui/flight'
+import { endIntro } from './ui/intro'
 import { Library } from './ui/Library'
 import { Toasts } from './ui/shared'
 
@@ -13,13 +15,16 @@ function App() {
   const [open, setOpen] = useState<{ notebook: Notebook; start?: Start } | null>(null)
   return (
     <>
-      {open ? <Editor key={open.notebook.id} notebook={open.notebook} start={open.start} onClose={() => setOpen(null)} /> : <Library onOpen={(notebook, start) => setOpen({ notebook, start })} />}
+      {open ? <Editor key={open.notebook.id} notebook={open.notebook} start={open.start} onClose={(n) => void closeBook(n, () => setOpen(null))} /> : <Library onOpen={(notebook, start) => void openBook(notebook, () => setOpen({ notebook, start }))} />}
       <Toasts />
     </>
   )
 }
 
-const start = () => render(<App />, document.getElementById('app')!)
+const start = () => {
+  render(<App />, document.getElementById('app')!)
+  endIntro()
+}
 
 // El lienzo necesita las letras cargadas antes de medir y dibujar texto.
 const fonts = ['16px "Hanken Grotesk Variable"', '16px "Playwrite CO Variable"'].map((f) => document.fonts.load(f))

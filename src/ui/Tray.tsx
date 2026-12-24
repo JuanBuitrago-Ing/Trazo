@@ -39,6 +39,8 @@ export function Tray(p: {
   /** Tomando un color del dibujo con el gotero. */
   picking: boolean
   onPicking(on: boolean): void
+  /** Esconde las barras y deja solo la hoja. */
+  onHide(): void
 }) {
   const { state } = p
   const { tool } = state
@@ -131,8 +133,8 @@ export function Tray(p: {
             </button>
           ))}
         </div>
-        {tool !== 'lazo' && (
-          <div class="options">
+        <div class="options">
+          {tool !== 'lazo' && <>
             {hasColor && <div class="dots" role="radiogroup" aria-label="Color">{dots.map((c) => <Swatch c={c} key={c} />)}</div>}
             {hasColor && <button type="button" class={`more ${p.picking ? 'on' : ''}`} aria-pressed={p.picking} aria-label="Gotero: copiar un color del dibujo" title="Gotero" onClick={() => p.onPicking(!p.picking)}><Icon n="gotero" /></button>}
             {sized && <div class="widths" role="radiogroup" aria-label="Grosor">
@@ -143,8 +145,9 @@ export function Tray(p: {
               ))}
             </div>}
             <button type="button" class="more" aria-expanded={open} aria-label="Ajustes de la herramienta" onClick={() => setOpen(!open)}><Icon n="puntos" /></button>
-          </div>
-        )}
+          </>}
+          <button type="button" class="more" aria-label="Esconder las barras" title="Solo la hoja" onClick={p.onHide}><Icon n="abajo" /></button>
+        </div>
       </div>
     </div>
   )

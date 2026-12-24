@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import type { Card, El, Layer, Notebook, Page, Recording, Stroke, TextEl, TextFont, Tool } from '../types'
 import { uid } from '../types'
 import { clock, Player, Recorder, type MicFail } from '../lib/audio'
@@ -32,6 +32,8 @@ import { LAMINAS } from './laminas'
 import { LayersPanel } from './LayersPanel'
 import { pdfFail } from './Library'
 import { PaperPicker } from './PaperPicker'
+import { Icon } from './icons'
+import { turnLeaf } from './turn'
 import { Btn, load, Menu, pickFile, save, Sheet, toast } from './shared'
 import { Study, type StudyMode } from './Study'
 import { PALETTE, SIZES, Tray } from './Tray'
@@ -59,6 +61,8 @@ const toState = (p: Prefs): ToolState => ({
 })
 
 /** Pausa que marca el final de lo que se estaba escribiendo. */
+/** Alto de la barra de arriba. */
+const BAR = 56
 const PAUSE_MS = 1400
 const MIC_FAIL: Record<MicFail, string> = {
   permiso: 'No hay permiso para usar el micrófono. Actívalo en los ajustes del navegador.',
@@ -74,7 +78,7 @@ export interface Start { lamina?: string; foto?: File; calcar?: File; simetria?:
 
 type Panel = 'paginas' | 'papel' | 'dibujar' | 'laminas' | 'video' | 'stickers' | 'exportar' | 'letra' | null
 
-export function Editor({ notebook, start, onClose }: { notebook: Notebook; start?: Start; onClose(): void }) {
+export function Editor({ notebook, start, onClose }: { notebook: Notebook; start?: Start; onClose(n: Notebook): void }) {
   const host = useRef<HTMLDivElement>(null)
   const engine = useRef<Engine | null>(null)
   const nb = useRef(notebook)
@@ -113,6 +117,10 @@ export function Editor({ notebook, start, onClose }: { notebook: Notebook; start
   })
   const [reading, setReading] = useState(0)
   const [guide, setGuideState] = useState<Guide | null>(null)
+  /** Solo la hoja: sin barra de arriba, bandeja ni páginas. */
+  const [bare, setBare] = useState(false)
+  /** Botones de pasar página a la vista; si no, solo la flechita de la esquina. */
+  const [paging, setPaging] = useState(false)
   const [picking, setPickingState] = useState(false)
   /** Herramienta que se usaba antes de mover la foto de calcar. */
   const moving = useRef<Tool | null>(null)
@@ -158,7 +166,8 @@ export function Editor({ notebook, start, onClose }: { notebook: Notebook; start
 
   // ---------- páginas ----------
 
-  const goTo = (i: number) => {
+  /** `turn`: hacia dónde pasa la hoja; 0 cambia sin animación. */
+  const goTo = (i: number, turn = 0) => {
     closeText()
     clearTimeout(pause.current)
     written.current = []
@@ -167,9 +176,11 @@ export function Editor({ notebook, start, onClose }: { notebook: Notebook; start
     const p = page()
     let h = histories.current.get(p.id)
     if (!h) histories.current.set(p.id, (h = newHistory()))
+    const before = turn ? engine.current!.shot() : null
     engine.current!.load(p, h)
     // Una lámina o una foto para calcar se abre entera.
     if (layersOf(p).some((l) => l.role)) seeAll()
+    if (turn) turnLeaf(host.current!, turn, before, () => engine.current!.shot())
     nb.current = { ...nb.current, last: index.current }
     void putNotebook(nb.current)
     rerender()
@@ -187,7 +198,7 @@ export function Editor({ notebook, start, onClose }: { notebook: Notebook; start
     pages.current = [...pages.current.slice(0, at), p, ...pages.current.slice(at)]
     await putPage(p)
     await savePageList()
-    goTo(at)
+    goTo(at, 1)
   }
 
   const removePage = async (i: number) => {
@@ -226,11 +237,11 @@ export function Editor({ notebook, start, onClose }: { notebook: Notebook; start
   }
 
   const next = () => {
-    if (index.current < pages.current.length - 1) goTo(index.current + 1)
+    if (index.current < pages.current.length - 1) goTo(index.current + 1, 1)
     else if (page().els.length || page().bg) void addPage(pages.current.length)
     else toast('Esta ya es una página nueva')
   }
-  const prev = () => index.current > 0 && goTo(index.current - 1)
+  const prev = () => index.current > 0 && goTo(index.current - 1, -1)
 
   // ---------- texto ----------
 
@@ -603,7 +614,7 @@ export function Editor({ notebook, start, onClose }: { notebook: Notebook; start
     closeText()
     await stopRecording()
     await flush()
-    onClose()
+    onClose(nb.current)
   }
 
   useEffect(() => {
@@ -802,6 +813,22 @@ export function Editor({ notebook, start, onClose }: { notebook: Notebook; start
     setBusy('')
   }
 
+  const hideBars = (on: boolean) => {
+    closeText()
+    setSide(null)
+    setPaging(false)
+    if (picking) setPicking(false)
+    setBare(on)
+    if (on) toast('Solo la hoja. La flechita de abajo trae todo de vuelta.')
+  }
+  useLayoutEffect(() => engine.current?.setBare(bare, bare ? BAR : -BAR), [bare])
+  useEffect(() => {
+    if (!paging) return
+    const away = (e: PointerEvent) => !(e.target as HTMLElement).closest('.pager, .veil') && setPaging(false)
+    window.addEventListener('pointerdown', away, true)
+    return () => window.removeEventListener('pointerdown', away, true)
+  }, [paging])
+
   const fullscreen = () => {
     if (android) return android.fullscreen()
     if (document.fullscreenElement) void document.exitFullscreen()
@@ -820,7 +847,7 @@ export function Editor({ notebook, start, onClose }: { notebook: Notebook; start
   const barW = (7 + (heard && !isRecording ? 1 : 0) + (picked.some(isWriting) ? 2 : 0)) * 44 + (draft ? 180 : 0)
 
   return (
-    <div class="editor">
+    <div class={`editor ${bare ? 'bare' : ''}`}>
       <header class="bar">
         <div class="group">
           <Btn icon="atras" label="Volver a los cuadernos" onClick={() => (history.state?.trazo ? history.back() : void leave())} />
@@ -876,7 +903,7 @@ export function Editor({ notebook, start, onClose }: { notebook: Notebook; start
         <TextBox key={text.id} t={text} view={v} dark={PAPERS[p.paper].dark} onPatch={patchText} onFont={(font) => { setPrefs({ font }); patchText({ font }) }} onDone={closeText} />
       )}
 
-      {ready && (guide || calco) && (
+      {ready && !bare && (guide || calco) && (
         <div class={`assists ${drawing ? 'quiet' : ''}`}>
           {calco && (
             <CalcoBar
@@ -895,7 +922,7 @@ export function Editor({ notebook, start, onClose }: { notebook: Notebook; start
       )}
 
       {sel && !text && !moving.current && (
-        <div class="sel-bar" style={{ left: `clamp(8px, ${(sel.rect.x0 + sel.rect.x1) / 2}px - ${barW / 2}px, calc(100% - ${barW + 8}px))`, top: `${Math.max(64, sel.rect.y0 - 2)}px` }}>
+        <div class="sel-bar" style={{ left: `clamp(8px, ${(sel.rect.x0 + sel.rect.x1) / 2}px - ${barW / 2}px, calc(100% - ${barW + 8}px))`, top: `${Math.max(bare ? 8 : 64, sel.rect.y0 - 58 + (bare ? 0 : BAR))}px` }}>
           <Btn icon="tarjetas" label={!draft ? 'Hacer tarjeta' : filled(draft.q) ? 'Usar como respuesta' : 'Usar como pregunta'} class={draft ? 'solid' : ''} text={!!draft} onClick={cardFromSelection} />
           <Btn icon="duplicar" label="Duplicar" onClick={() => en().duplicateSelection()} />
           {heard && !isRecording && (
@@ -928,15 +955,24 @@ export function Editor({ notebook, start, onClose }: { notebook: Notebook; start
             />}</div>
       )}
 
-      {ready && (
-        <div class={`pager ${drawing ? 'quiet' : ''}`}>
-          <Btn icon="atras" label="Página anterior" disabled={index.current === 0} onClick={prev} />
-          <button type="button" class="count" onClick={() => { closeText(); void flush(); setPanel('paginas') }} aria-label={`Página ${index.current + 1} de ${total}. Ver todas`}>{index.current + 1} / {total}</button>
-          <Btn icon={index.current === total - 1 ? 'mas' : 'adelante'} label={index.current === total - 1 ? 'Agregar página' : 'Página siguiente'} onClick={() => index.current === total - 1 ? void addPage(total) : next()} />
-        </div>
+      {ready && !bare && (paging
+        ? (
+          <div class={`pager ${drawing ? 'quiet' : ''}`}>
+            <Btn icon="atras" label="Página anterior" disabled={index.current === 0} onClick={prev} />
+            <button type="button" class="count" onClick={() => { closeText(); void flush(); setPanel('paginas') }} aria-label={`Página ${index.current + 1} de ${total}. Ver todas`}>{index.current + 1} / {total}</button>
+            <Btn icon={index.current === total - 1 ? 'mas' : 'adelante'} label={index.current === total - 1 ? 'Agregar página' : 'Página siguiente'} onClick={() => index.current === total - 1 ? void addPage(total) : next()} />
+          </div>
+        )
+        : <button type="button" class={`pager-tab ${drawing ? 'quiet' : ''}`} aria-label={`Páginas. Estás en la ${index.current + 1} de ${total}`} title="Páginas" onClick={() => setPaging(true)}><Icon n="atras" /></button>
       )}
 
-      <Tray
+      {ready && bare && (
+        <button type="button" class={`bare-tab ${drawing ? 'quiet' : ''}`} aria-label="Mostrar las barras" title="Mostrar las barras" onClick={() => hideBars(false)}>
+          {isRecording && <i />}<Icon n="arriba" />
+        </button>
+      )}
+
+      {!bare && <Tray
         state={state} colors={{ ...DEFAULT_COLORS, ...prefs.colors }} recent={prefs.recent} quiet={drawing}
         onTool={(tool) => { closeText(); moving.current = null; if (picking) setPicking(false); setPrefs({ tool }) }}
         onColor={pickColor} picking={picking} onPicking={setPicking}
@@ -944,8 +980,8 @@ export function Editor({ notebook, start, onClose }: { notebook: Notebook; start
           setPrefs({ sizes: { ...prefs.sizes, [prefs.tool]: n } })
           if (textRef.current) patchText({ size: n })
         }}
-        onPatch={setPrefs}
-      />
+        onPatch={setPrefs} onHide={() => hideBars(true)}
+      />}
 
       {panel === 'dibujar' && (
         <DrawSheet
@@ -995,7 +1031,7 @@ export function Editor({ notebook, start, onClose }: { notebook: Notebook; start
           <ol class="pages">
             {pages.current.map((pg, i) => (
               <li key={pg.id} class={i === index.current ? 'on' : ''}>
-                <button type="button" class="thumb" aria-label={`Ir a la página ${i + 1}`} onClick={() => { setPanel(null); goTo(i) }}><PageThumb page={pg} /></button>
+                <button type="button" class="thumb" aria-label={`Ir a la página ${i + 1}`} onClick={() => { setPanel(null); goTo(i, i - index.current) }}><PageThumb page={pg} /></button>
                 <div>
                   <Btn icon="atras" label="Mover antes" disabled={i === 0} onClick={() => movePage(i, -1)} />
                   <span>{i + 1}</span>

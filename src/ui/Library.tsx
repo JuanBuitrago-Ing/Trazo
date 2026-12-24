@@ -10,6 +10,7 @@ import { Cover, COVER_COLORS } from './covers'
 import { PLACES } from './lugares'
 import { DrawSheet, LaminaSheet } from './DrawSheet'
 import type { Start } from './Editor'
+import { Act, Hero } from './Hero'
 import { Icon } from './icons'
 import { NotebookForm, type Draft } from './NotebookForm'
 import { Btn, Menu, pickFile, Sheet, toast, type MenuItem } from './shared'
@@ -142,27 +143,32 @@ export function Library({ onOpen }: { onOpen(n: Notebook, start?: Start): void }
 
   return (
     <main class="library">
-      <header class="lib-head">
-        <h1>Trazo
-          <svg viewBox="0 0 170 16" aria-hidden="true"><path d="M3 11C40 2 62 3 84 8S132 13 167 4" /></svg>
-        </h1>
-        <div class="lib-actions">
-          <Btn icon="rayo" label="Nota rápida" text class="soft" onClick={quick} />
-          <Btn icon="paleta" label="Dibujar" text class="soft" onClick={() => setDraw('menu')} />
-          <Btn icon="pdf" label="Abrir PDF" text class="soft" onClick={openPdf} />
-          <Btn icon="mas" label="Nuevo cuaderno" text class="solid" onClick={() => setForm({ draft: surprise() })} />
-          <div class="anchor">
-            <Btn icon="puntos" label="Más opciones" onClick={() => setMenu('main')} />
-            {menu === 'main' && (
-              <Menu class="right" onClose={() => setMenu(null)} items={[
-                { icon: 'abrir', label: 'Guardar copia de todo', run: () => live.length ? backup(live) : toast('Aún no tienes cuadernos') },
-                { icon: 'restaurar', label: 'Abrir una copia', run: restore },
-                ...(android ? [] : [{ icon: 'abrir', label: 'Descargar para Android', run: () => { location.href = 'Trazo.apk' } }]),
-              ]} />
-            )}
-          </div>
+      <Hero menu={menu === 'main'}>
+        <div class="anchor hero-menu">
+          <Btn icon="puntos" label="Más opciones" onClick={() => setMenu('main')} />
+          {menu === 'main' && (
+            <Menu class="right" onClose={() => setMenu(null)} items={[
+              { icon: 'abrir', label: 'Guardar copia de todo', run: () => live.length ? backup(live) : toast('Aún no tienes cuadernos') },
+              { icon: 'restaurar', label: 'Abrir una copia', run: restore },
+              ...(android ? [] : [{ icon: 'abrir', label: 'Descargar para Android', run: () => { location.href = 'Trazo.apk' } }]),
+            ]} />
+          )}
         </div>
-      </header>
+      </Hero>
+      <div class="lib-actions">
+        <Act label="Nota rápida" hint="Abre y escribe" ave="colibri" tone="sol" onClick={quick}>
+          <path d="M120 27C112 44 126 52 116 62S92 60 84 74S60 92 34 88" fill="none" stroke="#1a2238" stroke-width="4.500" stroke-linecap="round" />
+        </Act>
+        <Act label="Dibujar" hint="Colorea, calca, crea" ave="guacamaya" tone="rojo" onClick={() => setDraw('menu')}>
+          <path d="M44 92C60 78 74 100 92 86S112 78 118 84" fill="none" stroke="#ffd447" stroke-width="6" stroke-linecap="round" />
+        </Act>
+        <Act label="Abrir PDF" hint="Subraya y anota" ave="condor" tone="verde" onClick={openPdf}>
+          <path d="M62 58H86L98 70V102H62Z" fill="#fff" /><path d="M86 58V70H98Z" fill="#c9d6ee" /><path d="M69 78H91M69 86H91M69 94H83" stroke="#e0483e" stroke-width="3" stroke-linecap="round" />
+        </Act>
+        <Act label="Nuevo cuaderno" hint="Escoge la portada" ave="tucan" tone="azul" onClick={() => setForm({ draft: surprise() })}>
+          <path d="M34 76H104V96Q104 100 100 100H34Z" fill="#ffc531" /><path d="M34 76H46V100H34Z" fill="#e0483e" /><path d="M52 94H102" stroke="#fff" stroke-width="5" />
+        </Act>
+      </div>
       {list && !persistent && <p class="warn">Este navegador no permite guardar aquí. Lo que hagas se perderá al cerrar la página.</p>}
       <nav class="lib-bar">
         <div class="tabs" role="tablist">
@@ -187,7 +193,7 @@ export function Library({ onOpen }: { onOpen(n: Notebook, start?: Start): void }
           )}
           {shown.map((n) => (
             <li key={n.id}>
-              <button type="button" class="book" aria-label={`Abrir ${n.title}`} onClick={() => n.trashed ? setMenu(n.id) : onOpen(n)}>
+              <button type="button" class="book" data-book={n.id} aria-label={`Abrir ${n.title}`} onClick={() => n.trashed ? setMenu(n.id) : onOpen(n)}>
                 <Cover pattern={n.pattern} color={n.color} title={n.title} />
               </button>
               <div class="book-foot">

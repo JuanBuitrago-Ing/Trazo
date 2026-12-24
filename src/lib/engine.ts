@@ -65,6 +65,9 @@ const HISTORY_MAX = 120
 const PAD = 14
 
 /** Lienzo del editor: dibuja la página, recibe lápiz, dedo y ratón, y guarda la historia. */
+/** Hoja copiada: dónde está en pantalla y dónde queda su lomo. */
+export interface Shot { canvas: HTMLCanvasElement; x: number; y: number; w: number; h: number; edge: number }
+
 export class Engine {
   readonly base = document.createElement('canvas')
   readonly live = document.createElement('canvas')
@@ -114,6 +117,8 @@ export class Engine {
   private pickedColor = ''
   /** Franja inferior que tapa la bandeja de herramientas. */
   inset = 96
+  /** Solo la hoja: sin barra de arriba ni bandeja. */
+  private bare = false
 
   constructor(private host: HTMLElement, public state: ToolState, private on: EngineEvents) {
     host.append(this.base, this.live, this.top)
@@ -390,16 +395,49 @@ export class Engine {
     const old = { w: this.vw, h: this.vh }
     this.vw = r.width
     this.vh = r.height
-    this.inset = this.vw <= 860 && r.height > 445 ? 136 : 92
+    this.inset = this.bare ? 24 : this.vw <= 1060 && r.height > 445 ? 142 : 92
     this.dpr = Math.min(window.devicePixelRatio || 1, 2.5)
     for (const c of [this.base, this.live, this.top]) {
       c.width = Math.round(this.vw * this.dpr)
       c.height = Math.round(this.vh * this.dpr)
     }
     if (!this.page) return
+    // Cambiar el tamaño de un lienzo lo borra: hay que pintar todo de nuevo.
+    this.dirtyBase = this.dirtyLive = true
     if (first || Math.abs(old.w - this.vw) > 60) this.fit()
     else this.clampView()
     this.paint()
+  }
+
+  /** Copia de la hoja tal como se ve, para animarla. */
+  shot(): Shot | null {
+    if (!this.page || this.page.inf || !this.vw) return null
+    this.dirtyBase = true
+    this.paint()
+    const v = this.view
+    const x = Math.max(0, v.x)
+    const y = Math.max(0, v.y)
+    const w = Math.min(this.vw, v.x + this.page.w * v.s) - x
+    const h = Math.min(this.vh, v.y + this.page.h * v.s) - y
+    if (w < 1 || h < 1) return null
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.round(w * this.dpr)
+    canvas.height = Math.round(h * this.dpr)
+    canvas.getContext('2d')!.drawImage(this.base, -x * this.dpr, -y * this.dpr)
+    return { canvas, x, y, w, h, edge: v.x }
+  }
+
+  /** Esconde o devuelve las barras. `lift`: cuánto subió el borde de arriba. La hoja crece si estaba ajustada; si no, queda donde estaba. */
+  setBare(on: boolean, lift: number) {
+    if (on === this.bare || !this.page) return
+    const v = this.view
+    this.fit()
+    const fitted = !this.page.inf && Math.abs(v.s - this.view.s) < 0.001
+    this.view = { ...v, y: v.y + lift }
+    this.bare = on
+    this.resize()
+    if (fitted) this.fit()
+    this.viewChanged()
   }
 
   /** Página completa si cabe bien; si no, a todo el ancho y desde arriba. */
