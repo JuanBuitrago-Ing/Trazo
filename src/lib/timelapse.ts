@@ -197,11 +197,15 @@ export class Timelapse {
   }
 }
 
+/** Hay equipos que dicen saber grabar un formato y al intentarlo fallan. */
+const broken = new Set<string>()
+const container = (type: string) => type.split(';')[0]
+
 /** El primer formato que este navegador sabe grabar. MP4 es el que más apps abren. */
 export function videoType(): string | null {
   if (typeof MediaRecorder === 'undefined' || !HTMLCanvasElement.prototype.captureStream) return null
   return ['video/mp4;codecs=avc1.640028', 'video/mp4;codecs=avc1.42E01F', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm']
-    .find((t) => MediaRecorder.isTypeSupported(t)) ?? null
+    .find((t) => !broken.has(container(t)) && MediaRecorder.isTypeSupported(t)) ?? null
 }
 
 const HOLD = 1300
@@ -211,27 +215,44 @@ const HOLD = 1300
  * Devuelve una función para detenerlo.
  */
 export function play(show: Timelapse, ms: number, on: { progress(f: number): void; done(video: Blob | null): void; fail(): void }) {
-  const type = videoType()
   let raf = 0
   let stopped = false
   let rec: MediaRecorder | null = null
-  const chunks: Blob[] = []
-  show.draw(0)
-  if (type) {
-    try {
-      rec = new MediaRecorder(show.canvas.captureStream(30), { mimeType: type, videoBitsPerSecond: 6e6 })
-      rec.ondataavailable = (e) => e.data.size && chunks.push(e.data)
-      rec.onstop = () => !stopped && on.done(chunks.length ? new Blob(chunks, { type: type.split(';')[0] }) : null)
-      rec.onerror = () => {
-        rec = null
-      }
-      rec.start(500)
-    } catch {
-      rec = null
-    }
-  }
   let t0 = 0
   let last = 0
+  show.draw(0)
+  const record = () => {
+    const type = videoType()
+    if (!type) return
+    const chunks: Blob[] = []
+    try {
+      const r = new MediaRecorder(show.canvas.captureStream(30), { mimeType: type, videoBitsPerSecond: 6e6 })
+      // Si el formato falla, el dibujo empieza otra vez y se graba con el siguiente.
+      const retry = () => {
+        if (rec !== r) return
+        rec = null
+        broken.add(container(type))
+        if (stopped) return
+        cancelAnimationFrame(raf)
+        t0 = 0
+        record()
+        raf = requestAnimationFrame(frame)
+      }
+      r.ondataavailable = (e) => e.data.size && chunks.push(e.data)
+      r.onerror = retry
+      r.onstop = () => {
+        if (rec !== r || stopped) return
+        if (chunks.length) on.done(new Blob(chunks, { type: container(type) }))
+        else retry()
+      }
+      rec = r
+      r.start(500)
+    } catch {
+      rec = null
+      broken.add(container(type))
+      record()
+    }
+  }
   const frame = (now: number) => {
     // Si la app estuvo en segundo plano, se sigue desde donde iba.
     if (!t0) t0 = now
@@ -254,6 +275,7 @@ export function play(show: Timelapse, ms: number, on: { progress(f: number): voi
     cancelAnimationFrame(raf)
     if (rec && rec.state !== 'inactive') rec.stop()
   }
+  record()
   raf = requestAnimationFrame(frame)
   return stop
 }
