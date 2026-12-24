@@ -1,4 +1,5 @@
 import { uid } from '../types'
+import { android } from './native'
 import { getAsset, putAsset } from './db'
 
 const TYPES = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm']
@@ -21,6 +22,7 @@ export class Recorder {
     rec.start(1000)
     this.timer = window.setInterval(() => void this.save(), SAVE_MS)
     // Que la pantalla no se apague a mitad de la clase.
+    android?.awake(true)
     void (navigator as { wakeLock?: { request(t: 'screen'): Promise<{ release(): Promise<void> }> } }).wakeLock
       ?.request('screen').then((l) => { this.lock = l }).catch(() => undefined)
   }
@@ -59,6 +61,7 @@ export class Recorder {
       })
     }
     this.stream.getTracks().forEach((t) => t.stop())
+    android?.awake(false)
     void this.lock?.release().catch(() => undefined)
     await this.save()
   }

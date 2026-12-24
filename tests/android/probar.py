@@ -1,0 +1,140 @@
+"""Instala el APK en un Android de verdad (emulado) y lo usa como una persona."""
+import base64
+import re
+import subprocess
+import sys
+import time
+
+PKG = 'app.trazo.cuadernos'
+failed = []
+
+
+def adb(*a, raw=False):
+    r = subprocess.run(['adb', *a], capture_output=True, timeout=120)
+    return r.stdout if raw else (r.stdout + r.stderr).decode(errors='replace').strip()
+
+
+def sh(cmd):
+    return adb('shell', cmd)
+
+
+def ok(name, good, extra=''):
+    print('ok  ' if good else 'FALLA', name, extra, flush=True)
+    if not good:
+        failed.append(name)
+
+
+def tree():
+    sh('uiautomator dump /sdcard/v.xml')
+    return sh('cat /sdcard/v.xml')
+
+
+def find(text, xml=None):
+    for node in re.findall(r'<node [^>]*>', xml or tree()):
+        label = ' '.join(re.findall(r'(?:text|content-desc)="([^"]*)"', node))
+        b = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', node)
+        if text in label and b:
+            x0, y0, x1, y1 = map(int, b.groups())
+            if x1 > x0 and y1 > y0:
+                return (x0 + x1) // 2, (y0 + y1) // 2
+    return None
+
+
+def tap(text, wait=25):
+    end = time.time() + wait
+    while time.time() < end:
+        at = find(text)
+        if at:
+            sh(f'input tap {at[0]} {at[1]}')
+            time.sleep(1.5)
+            return True
+        time.sleep(1)
+    ok(f'tocar {text}', False)
+    return False
+
+
+def shot(name):
+    """La captura va en el registro, porque es lo único que se puede leer desde afuera."""
+    png = adb('exec-out', 'screencap', '-p', raw=True)
+    open('/tmp/s.png', 'wb').write(png)
+    subprocess.run(['convert', '/tmp/s.png', '-resize', '900x900', '-quality', '55', '/tmp/s.jpg'], check=False)
+    try:
+        data = base64.b64encode(open('/tmp/s.jpg', 'rb').read()).decode()
+    except OSError:
+        return
+    print(f'CAPTURA {name} {len(data)}')
+    for i in range(0, len(data), 4000):
+        print(f'IMG {name} {data[i:i + 4000]}')
+    sys.stdout.flush()
+
+
+sh('settings put global window_animation_scale 0')
+print(sh('dumpsys webviewupdate | grep -i "current webview"'))
+r = adb('install', '-r', 'public/Trazo.apk')
+ok('se instala', 'Success' in r, r[-200:])
+sh('logcat -c')
+print(sh(f'am start -W -n {PKG}/.Main'))
+time.sleep(9)
+ok('sigue abierta', PKG in sh('dumpsys activity activities | grep -iE "resumedactivity"'))
+xml = tree()
+if 'Falta una actualiz' in xml:
+    print('WebView viejo: la app lo avisa')
+    shot('aviso')
+    sys.exit(0)
+ok('se ve la biblioteca', find('Nuevo cuaderno', xml) is not None or find('Crea tu primer', xml) is not None)
+shot('biblioteca')
+
+if tap('Dibujar') and tap('Colorear') and tap('Ballena'):
+    time.sleep(5)
+    size = [int(n) for n in re.findall(r'(\d+)x(\d+)', sh('wm size'))[-1]]
+    rot = 'SurfaceOrientation: 1' in sh('dumpsys input') or 'SurfaceOrientation: 3' in sh('dumpsys input')
+    w, h = (max(size), min(size)) if rot else size
+    sh(f'input tap {w // 2} {h * 45 // 100}')
+    time.sleep(2)
+    shot('lamina')
+    ok('se puede deshacer', find('Deshacer') is not None)
+    tap('Exportar')
+    tap('Descargar')
+    time.sleep(5)
+    files = sh('ls -l /sdcard/Download/Trazo')
+    ok('guarda la imagen en Descargas', '.png' in files, files)
+    tap('Exportar')
+    tap('Compartir')
+    time.sleep(5)
+    top = sh('dumpsys activity activities | grep -iE "resumedactivity"')
+    ok('abre el menú de compartir', 'hooser' in top or 'esolver' in top, top[:200])
+    shot('compartir')
+    sh('input keyevent BACK')
+    time.sleep(2)
+    if tap('Dibujar') and tap('Video de tu'):
+        time.sleep(16)
+        shot('video')
+        tap('Descargar')
+        time.sleep(4)
+        files = sh('ls -l /sdcard/Download/Trazo')
+        ok('guarda el video', '.mp4' in files or '.webm' in files, files)
+        tap('Cerrar')
+    sh('input keyevent BACK')
+    time.sleep(3)
+    ok('el botón de volver lleva a los cuadernos', find('Abrir Dibujo del') is not None)
+    sh(f'am force-stop {PKG}')
+    sh(f'am start -W -n {PKG}/.Main')
+    time.sleep(7)
+    ok('los cuadernos siguen al cerrar y abrir', find('Abrir Dibujo del') is not None)
+    r = adb('install', '-r', 'public/Trazo.apk')
+    sh(f'am start -W -n {PKG}/.Main')
+    time.sleep(7)
+    ok('los cuadernos siguen al actualizar', find('Abrir Dibujo del') is not None)
+    tap('Abrir Dibujo del')
+    time.sleep(3)
+    if tap('Audio'):
+        tap('Grabar')
+        time.sleep(2)
+        ok('pide permiso de micrófono', find('Trazo') is not None and 'ermission' in sh('dumpsys activity activities | grep -iE "resumedactivity"'))
+        shot('micro')
+
+log = sh('logcat -d -s AndroidRuntime:E chromium:W chromium:E')
+print(log[-3000:])
+ok('sin cierres inesperados', 'FATAL EXCEPTION' not in log)
+print('FALLAS', failed)
+sys.exit(1 if failed else 0)

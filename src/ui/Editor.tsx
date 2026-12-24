@@ -12,6 +12,7 @@ import { newPerspective, type Guide } from '../lib/guides'
 import { imagesOf, onImage } from '../lib/images'
 import { blankPage, storeImage } from '../lib/library'
 import { BASE, layersOf } from '../lib/layers'
+import { android } from '../lib/native'
 import { photoLines, sheetLines } from '../lib/lines'
 import { PAPERS } from '../lib/paper'
 import { importPdf } from '../lib/pdf'
@@ -802,6 +803,7 @@ export function Editor({ notebook, start, onClose }: { notebook: Notebook; start
   }
 
   const fullscreen = () => {
+    if (android) return android.fullscreen()
     if (document.fullscreenElement) void document.exitFullscreen()
     else document.documentElement.requestFullscreen?.().catch(() => toast('Este navegador no permite pantalla completa'))
   }

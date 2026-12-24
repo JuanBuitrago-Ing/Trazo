@@ -4,6 +4,7 @@ import './styles.css'
 import { render } from 'preact'
 import { useState } from 'preact/hooks'
 import type { Notebook } from './types'
+import { android } from './lib/native'
 import { Editor, type Start } from './ui/Editor'
 import { Library } from './ui/Library'
 import { Toasts } from './ui/shared'
@@ -27,6 +28,6 @@ void Promise.race([Promise.all(fonts), new Promise((r) => setTimeout(r, 1500))])
 // Pide que el navegador no borre los cuadernos cuando falte espacio.
 void navigator.storage?.persist?.().catch(() => undefined)
 
-if (import.meta.env.PROD && import.meta.env.MODE !== 'preview' && 'serviceWorker' in navigator) {
+if (import.meta.env.PROD && import.meta.env.MODE !== 'preview' && !android && 'serviceWorker' in navigator) {
   void navigator.serviceWorker.register('sw.js').catch(() => undefined)
 }

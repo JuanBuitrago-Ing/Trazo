@@ -76,7 +76,7 @@ export default defineConfig(({ mode }) => ({
   resolve: { alias: { html2canvas: empty, canvg: empty, dompurify: empty } },
   // El navegador de Huawei suele ir varias versiones detrás de Chrome.
   build: {
-    target: 'chrome99', outDir: mode === 'preview' ? 'dist-preview' : 'dist',
+    target: 'chrome87', outDir: mode === 'preview' ? 'dist-preview' : 'dist',
     // La vista previa es un solo archivo: las portadas van adentro.
     assetsInlineLimit: mode === 'preview' ? (file) => file.endsWith('.svg') || undefined : undefined,
   },

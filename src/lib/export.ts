@@ -2,6 +2,7 @@ import type { Notebook, Page } from '../types'
 import { finished } from './calco'
 import { pageToCanvas } from './draw'
 import { holdImages } from './images'
+import { android, deliverNative } from './native'
 import { pageArea } from './view'
 
 // Sin tildes: algunos navegadores descartan el nombre del archivo si las lleva.
@@ -11,6 +12,7 @@ export type Saved = 'compartido' | 'descargado' | 'cancelado'
 
 /** Abre el menú de compartir del sistema y, si no existe, descarga el archivo. */
 export async function deliver(blob: Blob, name: string, share: boolean): Promise<Saved> {
+  if (android) return deliverNative(android, blob, name, share)
   const file = new File([blob], name, { type: blob.type })
   if (share && navigator.canShare?.({ files: [file] })) {
     try {
