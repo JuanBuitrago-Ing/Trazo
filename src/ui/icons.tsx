@@ -3,6 +3,7 @@ import type { JSX } from 'preact'
 const P: Record<string, JSX.Element> = {
   atras: <path d="M15 5l-7 7 7 7" />,
   abajo: <path d="M5 9l7 7 7-7" />,
+  ayuda: <><circle cx="12" cy="12" r="9" /><path d="M9.4 9.4a2.7 2.7 0 1 1 3.9 2.4c-.9.5-1.3 1-1.3 1.9M12 16.7h.01" /></>,
   arriba: <path d="M5 15l7-7 7 7" />,
   adelante: <path d="M9 5l7 7-7 7" />,
   mas: <path d="M12 5v14M5 12h14" />,

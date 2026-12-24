@@ -79,7 +79,7 @@ export interface Start { lamina?: string; foto?: File; calcar?: File; simetria?:
 
 type Panel = 'paginas' | 'papel' | 'dibujar' | 'laminas' | 'video' | 'stickers' | 'exportar' | 'letra' | null
 
-export function Editor({ notebook, start, onClose }: { notebook: Notebook; start?: Start; onClose(n: Notebook): void }) {
+export function Editor({ notebook, start, onClose, onHelp }: { notebook: Notebook; start?: Start; onClose(n: Notebook): void; onHelp(): void }) {
   const host = useRef<HTMLDivElement>(null)
   const engine = useRef<Engine | null>(null)
   const nb = useRef(notebook)
@@ -912,6 +912,7 @@ export function Editor({ notebook, start, onClose }: { notebook: Notebook; start
             <Btn icon="puntos" label="Más opciones" onClick={() => setMenu(true)} />
             {menu && (
               <Menu class="right" onClose={() => setMenu(false)} items={[
+                { icon: 'ayuda', label: 'Cómo se usa Trazo', run: () => { closeText(); onHelp() } },
                 { icon: 'papel', label: 'Cambiar papel', run: changePaper },
                 { icon: 'capas', label: 'Capas', run: () => setSide('capas') },
                 { icon: 'tarjetas', label: 'Estudio', run: () => setSide('estudio') },

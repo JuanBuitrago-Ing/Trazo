@@ -92,6 +92,9 @@ if 'Falta una actualiz' in xml:
     print('WebView viejo: la app lo avisa')
     shot('aviso')
     sys.exit(0)
+# La primera vez pregunta si quiere ver la guía.
+tap('Ahora no')
+xml = tree()
 for _ in range(12):
     if find('Nuevo cuaderno', xml):
         break
