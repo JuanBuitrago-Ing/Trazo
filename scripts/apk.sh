@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
-# Arma el APK con la app adentro. Uso: scripts/apk.sh <version> <código> <salida.apk>
+# Arma el APK con la app adentro. Uso: scripts/apk.sh <version> <código> <salida.apk> [salida.aab]
+# Con el cuarto argumento arma también el paquete .aab, que es el que recibe Google Play.
 # Necesita aapt2, zipalign, apksigner y dalvik-exchange (paquetes de Ubuntu), y:
 #   ANDROID_JAR   clases y recursos de Android 14 (android-all de Robolectric, o android.jar del SDK)
 #   TRAZO_KEY     llave de firma .p12, y TRAZO_KEY_PASS un archivo con su clave. Nunca van en el repositorio.
+#   BUNDLETOOL    bundletool-all.jar de github.com/google/bundletool. Solo para el .aab.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-name=$1 code=$2 out=$3
+name=$1 code=$2 out=$3 aab=${4:-}
 unset JAVA_TOOL_OPTIONS
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
@@ -25,3 +27,19 @@ zipalign -f 4 "$tmp/base.apk" "$tmp/aligned.apk"
 apksigner sign --ks "$TRAZO_KEY" --ks-pass "file:$TRAZO_KEY_PASS" --out "$out" "$tmp/aligned.apk"
 rm -f "$out.idsig"
 apksigner verify --verbose "$out"
+
+if [ -n "$aab" ]; then
+  aapt2 link --proto-format -I "$ANDROID_JAR" --manifest android/AndroidManifest.xml -A "$tmp/assets" \
+    --version-name "$name" --version-code "$code" -o "$tmp/proto.apk" "$tmp/res.zip"
+  mkdir -p "$tmp/base/manifest" "$tmp/base/dex"
+  unzip -q "$tmp/proto.apk" -d "$tmp/base"
+  mv "$tmp/base/AndroidManifest.xml" "$tmp/base/manifest/"
+  cp "$tmp/classes.dex" "$tmp/base/dex/"
+  (cd "$tmp/base" && zip -q -r ../base.zip .)
+  rm -f "$aab"
+  java -jar "$BUNDLETOOL" build-bundle --modules="$tmp/base.zip" --output="$aab"
+  jarsigner -keystore "$TRAZO_KEY" -storepass:file "$TRAZO_KEY_PASS" -sigalg SHA256withRSA -digestalg SHA-256 "$aab" "${TRAZO_ALIAS:-trazo}" > /dev/null
+  java -jar "$BUNDLETOOL" validate --bundle="$aab" > /dev/null
+  jarsigner -verify "$aab" | grep -q "jar verified"
+  echo "$aab listo"
+fi

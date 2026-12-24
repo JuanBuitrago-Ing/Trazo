@@ -12,8 +12,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # 29 es la base de muchas tablets Huawei; 34, un Android reciente.
-        api: [29, 34]
+        # 29 es la base de muchas tablets Huawei; 34, un Android reciente; 36, el que pide Google Play.
+        api: [29, 34, 36]
     steps:
       - uses: actions/checkout@v7
       - run: |
@@ -21,6 +21,20 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - run: pip install --break-system-packages pillow
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      # Se prueba el código de esta rama, firmado con una llave que solo sirve aquí.
+      - name: Armar el APK
+        run: |
+          sudo apt-get update && sudo apt-get install -y aapt apksigner zipalign dalvik-exchange
+          curl -sfo /tmp/android.jar https://repo1.maven.org/maven2/org/robolectric/android-all/14-robolectric-10818077/android-all-14-robolectric-10818077.jar
+          curl -sfLo /tmp/bundletool.jar https://github.com/google/bundletool/releases/download/1.18.1/bundletool-all-1.18.1.jar
+          echo solo-para-probar > /tmp/clave.txt
+          keytool -genkeypair -keystore /tmp/prueba.p12 -storetype PKCS12 -storepass:file /tmp/clave.txt -alias trazo -keyalg RSA -keysize 3072 -validity 30 -dname CN=Prueba
+          npm ci
+          ANDROID_JAR=/tmp/android.jar TRAZO_KEY=/tmp/prueba.p12 TRAZO_KEY_PASS=/tmp/clave.txt BUNDLETOOL=/tmp/bundletool.jar scripts/apk.sh 0.0 1 /tmp/Trazo.apk /tmp/Trazo.aab
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api }}
@@ -28,4 +42,4 @@ jobs:
           target: google_apis
           profile: pixel_c
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
-          script: python3 tests/android/probar.py
+          script: python3 tests/android/probar.py /tmp/Trazo.apk

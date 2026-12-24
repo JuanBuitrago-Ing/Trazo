@@ -8,6 +8,7 @@ import time
 from PIL import Image
 
 PKG = 'app.trazo.cuadernos'
+APK = sys.argv[1] if len(sys.argv) > 1 else 'public/Trazo.apk'
 failed = []
 
 
@@ -80,7 +81,7 @@ def shot(name):
 
 sh('settings put global window_animation_scale 0')
 print(sh('dumpsys webviewupdate | grep -i "current webview"'))
-r = adb('install', '-r', 'public/Trazo.apk')
+r = adb('install', '-r', APK)
 ok('se instala', 'Success' in r, r[-200:])
 sh('logcat -c')
 print(sh(f'am start -W -n {PKG}/.Main'))
@@ -135,7 +136,7 @@ if tap('Dibujar') and tap('Colorear') and tap('Ballena'):
     sh(f'am force-stop {PKG}')
     sh(f'am start -W -n {PKG}/.Main')
     ok('los cuadernos siguen al cerrar y abrir', seen('Abrir Dibujo del') is not None)
-    r = adb('install', '-r', 'public/Trazo.apk')
+    r = adb('install', '-r', APK)
     sh(f'am start -W -n {PKG}/.Main')
     ok('los cuadernos siguen al actualizar', seen('Abrir Dibujo del') is not None)
     tap('Abrir Dibujo del')
