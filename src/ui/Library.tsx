@@ -4,6 +4,7 @@ import { destroyNotebook, getCards, listNotebooks, persistent, putCards, putNote
 import { backupName, deliver } from '../lib/export'
 import { importPdf, PdfError } from '../lib/pdf'
 import { createNotebook, duplicateNotebook, exportBackup, importBackup, notebookFromPages } from '../lib/library'
+import { android } from '../lib/native'
 import { isDue } from '../lib/study'
 import { Cover, COVER_COLORS } from './covers'
 import { PLACES } from './lugares'
@@ -156,6 +157,7 @@ export function Library({ onOpen }: { onOpen(n: Notebook, start?: Start): void }
               <Menu class="right" onClose={() => setMenu(null)} items={[
                 { icon: 'abrir', label: 'Guardar copia de todo', run: () => live.length ? backup(live) : toast('Aún no tienes cuadernos') },
                 { icon: 'restaurar', label: 'Abrir una copia', run: restore },
+                ...(android ? [] : [{ icon: 'abrir', label: 'Descargar para Android', run: () => { location.href = 'Trazo.apk' } }]),
               ]} />
             )}
           </div>

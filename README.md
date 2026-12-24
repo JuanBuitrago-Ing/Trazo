@@ -25,7 +25,9 @@ Los cuadernos se guardan en el navegador del dispositivo donde los haces. No se 
 
 ## Instalar
 
-Abre [juanbuitrago-ing.github.io/Trazo](https://juanbuitrago-ing.github.io/Trazo/) en el navegador de la tablet y, en su menú, elige **Agregar a la pantalla de inicio** o **Instalar**. Si el navegador no tiene esa opción, la app funciona igual desde la pestaña, con pantalla completa en el menú del cuaderno.
+**Android:** descarga [Trazo.apk](https://juanbuitrago-ing.github.io/Trazo/Trazo.apk) y ábrelo. Android te pedirá permitir la instalación desde el navegador. Necesita Android 8 o posterior. Las versiones nuevas se instalan encima y conservan los cuadernos.
+
+**Computador, u otros dispositivos:** abre [juanbuitrago-ing.github.io/Trazo](https://juanbuitrago-ing.github.io/Trazo/) y elige **Instalar** o **Agregar a la pantalla de inicio** en el menú del navegador.
 
 ## Letra a texto
 
@@ -54,7 +56,8 @@ npm run build    # versión final en dist/
 | `src/lib/layers.ts`, `pdf.ts` | Capas y lectura de PDF |
 | `src/lib/db.ts`, `library.ts` | Guardado y copias |
 | `src/ui/` | Pantallas |
-| `scripts/` | Dibujan las portadas y las láminas |
+| `android/`, `scripts/apk.sh` | App de Android: muestra lo mismo que la web, desde el propio APK |
+| `scripts/*.mjs` | Dibujan las portadas y las láminas |
 
 Cada cambio en `main` se publica con GitHub Pages.
 
