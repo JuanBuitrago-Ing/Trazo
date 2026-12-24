@@ -46,7 +46,8 @@ export interface EngineEvents {
   turnEnd(done: boolean): void
   drawing(active: boolean): void
   /** Se terminó un trazo a mano. */
-  stroke(s: Stroke): void
+  /** `snapped`: se volvió una figura perfecta. */
+  stroke(s: Stroke, snapped: boolean): void
 }
 
 interface View { s: number; x: number; y: number }
@@ -182,6 +183,10 @@ export class Engine {
   private guide: Guide | null = null
   /** Tapa del cuaderno abierto. */
   binding: Binding | null = null
+  /** Ajusta siempre a la página completa, como pide una animación. */
+  whole = false
+  /** Dibujos fijos debajo de la hoja: el fondo de una animación y el cuadro anterior, tenue. */
+  private under: { c: HTMLCanvasElement; opacity: number }[] = []
   private stitch: { h: number; a: Path2D; b: Path2D; c: Path2D } | null = null
   private twist: { a: number; mx: number; my: number; g: Extract<Guide, { k: 'regla' }> } | null = null
   private picking = false
@@ -229,7 +234,8 @@ export class Engine {
     this.top.remove()
   }
 
-  load(page: Page, hist: History) {
+  /** `keep`: conserva el acercamiento, para pasar de un cuadro a otro. */
+  load(page: Page, hist: History, keep = false) {
     this.abort()
     if (this.page?.inf) this.hist.view = this.view
     this.page = page
@@ -246,7 +252,21 @@ export class Engine {
     if (page.inf && hist.view) {
       this.view = { ...hist.view }
       this.redraw()
-    } else this.fit()
+    } else if (keep) this.redraw()
+    else this.fit()
+  }
+
+  setUnder(under: { c: HTMLCanvasElement; opacity: number }[]) {
+    this.under = under
+    this.redraw()
+  }
+
+  private paintUnder = () => {
+    for (const { c, opacity } of this.under) {
+      this.bctx.globalAlpha = opacity
+      this.bctx.drawImage(c, 0, 0, this.page.w, this.page.h)
+    }
+    this.bctx.globalAlpha = 1
   }
 
   /** Cambia el papel sin perder la vista ni la selección. */
@@ -514,7 +534,7 @@ export class Engine {
   }
 
   /** Página completa si cabe bien; si no, a todo el ancho y desde arriba. */
-  fit(whole = false) {
+  fit(whole = this.whole) {
     if (!this.vw || !this.page) return
     const m = this.vw < 600 ? 10 : 24
     if (this.page.inf) {
@@ -684,7 +704,7 @@ export class Engine {
     const later = replay ? (e: El) => e.rec === replay.rec && e.at! > replay.ms : undefined
     const above = this.above()
     this.split = above.length > 0
-    drawPage(ctx, this.page, this.els, { view, scale, skip, later, layers: this.layers.slice(0, this.layers.length - above.length) })
+    drawPage(ctx, this.page, this.els, { view, scale, skip, later, under: this.paintUnder, layers: this.layers.slice(0, this.layers.length - above.length) })
     this.top.style.display = this.split ? '' : 'none'
     if (this.split) {
       this.tctx.setTransform(1, 0, 0, 1, 0, 0)
@@ -1482,7 +1502,7 @@ export class Engine {
     switch (d.k) {
       case 'ink':
         this.append(this.withCopies(d.snapped ?? d.stroke))
-        if (!d.snapped && this.guide?.k !== 'simetria') this.on.stroke(d.stroke)
+        if (this.guide?.k !== 'simetria') this.on.stroke(d.stroke, !!d.snapped)
         break
       case 'erase':
         if (this.els !== d.before) {

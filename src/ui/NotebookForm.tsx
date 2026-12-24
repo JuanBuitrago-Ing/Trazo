@@ -4,23 +4,27 @@ import { PAGE_SIZES } from '../types'
 import { Cover, COVER_COLORS, PATTERNS } from './covers'
 import { PLACES } from './lugares'
 import { ENDLESS } from '../lib/view'
+import { kindOf } from '../lib/library'
+import { NotebookCover } from './NotebookCover'
 import { PaperPicker } from './PaperPicker'
 import { Sheet } from './shared'
 
 export type Draft = Pick<Notebook, 'title' | 'pattern' | 'color' | 'template' | 'paper' | 'size'>
 
-export function NotebookForm({ initial, editing, onClose, onSave }: { initial: Draft; editing?: boolean; onClose(): void; onSave(d: Draft): void }) {
+export function NotebookForm({ initial, editing, onClose, onSave }: { initial: Draft; editing?: Notebook; onClose(): void; onSave(d: Draft): void }) {
   const [d, set] = useState(initial)
   const up = (p: Partial<Draft>) => set((x) => ({ ...x, ...p }))
   const size = PAGE_SIZES[d.size]
+  /** En Dibujo la portada es el propio dibujo: solo cambian el título y el color. */
+  const drawn = !!editing && kindOf(editing) !== 'notas'
   // El botón no depende de enviar el formulario: un marco aislado, como la vista previa, no lo permite.
   const done = () => onSave({ ...d, title: d.title.trim() || 'Sin título' })
   return (
-    <Sheet title={editing ? 'Personalizar cuaderno' : 'Nuevo cuaderno'} onClose={onClose} wide>
+    <Sheet title={drawn ? 'Personalizar dibujo' : editing ? 'Personalizar cuaderno' : 'Nuevo cuaderno'} onClose={onClose} wide>
       <form class="nb-form" onSubmit={(e) => { e.preventDefault(); done() }}>
         <div class="nb-preview">
-          <Cover pattern={d.pattern} color={d.color} title={d.title} />
-          {PLACES[d.pattern] && <p><b>{PLACES[d.pattern].name}</b>{PLACES[d.pattern].region}</p>}
+          {drawn ? <NotebookCover n={{ ...editing!, title: d.title, color: d.color }} /> : <Cover pattern={d.pattern} color={d.color} title={d.title} />}
+          {!drawn && PLACES[d.pattern] && <p><b>{PLACES[d.pattern].name}</b>{PLACES[d.pattern].region}</p>}
         </div>
         <div class="nb-fields">
           <label class="field">
@@ -28,14 +32,14 @@ export function NotebookForm({ initial, editing, onClose, onSave }: { initial: D
             <input id="nb-title" type="text" value={d.title} maxLength={60} placeholder="Matemáticas, bocetos, ideas" onInput={(e) => up({ title: e.currentTarget.value })} />
           </label>
           <div class="field">
-            <span class="field-name">{PLACES[d.pattern] ? 'Color del lomo' : 'Color'}</span>
+            <span class="field-name">{!drawn && PLACES[d.pattern] ? 'Color del lomo' : 'Color'}</span>
             <div class="swatches" role="radiogroup" aria-label="Color de la portada">
               {Object.entries(COVER_COLORS).map(([k, c]) => (
                 <button type="button" role="radio" aria-checked={d.color === k} aria-label={c.name} title={c.name} key={k} style={{ background: `linear-gradient(135deg, ${c.base} 58%, ${c.b} 58%)` }} onClick={() => up({ color: k })} />
               ))}
             </div>
           </div>
-          <div class="field">
+          {!drawn && <><div class="field">
             <span class="field-name">Lugares de Colombia</span>
             <div class="patterns places" role="radiogroup" aria-label="Portadas de lugares de Colombia">
               {Object.entries(PLACES).map(([k, p]) => (
@@ -55,6 +59,7 @@ export function NotebookForm({ initial, editing, onClose, onSave }: { initial: D
               ))}
             </div>
           </div>
+          </>}
           {!editing && (
             <>
               <div class="field">

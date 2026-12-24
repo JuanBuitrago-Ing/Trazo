@@ -102,7 +102,7 @@ for _ in range(12):
 shot('biblioteca')
 ok('se ve la biblioteca', find('Nuevo cuaderno', xml) is not None)
 
-if tap('Dibujar') and tap('Colorear') and tap('Ballena'):
+if tap('Dibujo') and tap('Colorear') and tap('Ballena'):
     time.sleep(5)
     size = [int(n) for n in re.findall(r'(\d+)x(\d+)', sh('wm size'))[-1]]
     rot = 'SurfaceOrientation: 1' in sh('dumpsys input') or 'SurfaceOrientation: 3' in sh('dumpsys input')
@@ -124,7 +124,7 @@ if tap('Dibujar') and tap('Colorear') and tap('Ballena'):
     shot('compartir')
     sh('input keyevent BACK')
     time.sleep(2)
-    if tap('Dibujar') and tap('Video de tu'):
+    if tap('Ideas para dibujar') and tap('Video de tu'):
         time.sleep(16)
         shot('video')
         tap('Descargar')
@@ -141,7 +141,17 @@ if tap('Dibujar') and tap('Colorear') and tap('Ballena'):
     r = adb('install', '-r', 'public/Trazo.apk')
     sh(f'am start -W -n {PKG}/.Main')
     ok('los cuadernos siguen al actualizar', seen('Abrir Dibujo del') is not None)
-    tap('Abrir Dibujo del')
+    if tap('Animar') and tap('Colibr') and tap('Pasear'):
+        time.sleep(3)
+        shot('animacion')
+        ok('la animación se reproduce', seen('Parar') is not None)
+        tap('Parar')
+        ok('hace los cuadros', seen('Cuadro 3') is not None)
+        sh('input keyevent BACK')
+        time.sleep(3)
+    ok('la animación queda en Dibujo', seen('Abrir Animaci') is not None)
+    tap('Notas')
+    tap('Nota r')
     time.sleep(3)
     if tap('Audio'):
         tap('Grabar')

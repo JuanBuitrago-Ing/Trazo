@@ -1,20 +1,26 @@
 import { useEffect, useState } from 'preact/hooks'
-import type { Card, Notebook } from '../types'
+import type { Card, Kind, Notebook } from '../types'
 import { destroyNotebook, getCards, listNotebooks, persistent, putCards, putNotebook } from '../lib/db'
 import { backupName, deliver } from '../lib/export'
 import { importPdf, PdfError } from '../lib/pdf'
-import { createNotebook, duplicateNotebook, exportBackup, importBackup, notebookFromPages } from '../lib/library'
+import { createNotebook, duplicateNotebook, exportBackup, importBackup, kindOf, notebookFromPages, pageCount } from '../lib/library'
 import { android } from '../lib/native'
 import { isDue } from '../lib/study'
-import { Cover, COVER_COLORS } from './covers'
+import { COVER_COLORS } from './covers'
 import { PLACES } from './lugares'
-import { DrawSheet, LaminaSheet } from './DrawSheet'
+import { LaminaSheet } from './DrawSheet'
 import type { Start } from './Editor'
 import { Act, Hero } from './Hero'
 import { Icon } from './icons'
+import { CastSheet } from './MotionSheet'
+import { NotebookCover } from './NotebookCover'
 import { NotebookForm, type Draft } from './NotebookForm'
-import { Btn, Menu, pickFile, Sheet, toast, type MenuItem } from './shared'
+import { Btn, load, Menu, pickFile, save, Sheet, toast, type MenuItem } from './shared'
 import { Study } from './Study'
+
+/** Notas y dibujos viven aparte: cada sección tiene sus botones y su estantería. */
+type Section = 'notas' | 'dibujo'
+const sectionOf = (n: Notebook): Section => (kindOf(n) === 'notas' ? 'notas' : 'dibujo')
 
 type View = 'todos' | 'favoritos' | 'papelera'
 const VIEWS: Record<View, string> = { todos: 'Todos', favoritos: 'Favoritos', papelera: 'Papelera' }
@@ -40,12 +46,20 @@ export const pdfFail = (e: unknown) =>
 
 export function Library({ onOpen, onHelp }: { onOpen(n: Notebook, start?: Start): void; onHelp(): void }) {
   const [list, setList] = useState<Notebook[] | null>(null)
+  const [section, setSectionState] = useState<Section>(() => load('seccion', { en: 'notas' as Section }).en)
+  const setSection = (en: Section) => {
+    setSectionState(en)
+    setView('todos')
+    setQ('')
+    save('seccion', { en })
+  }
+  const art = section === 'dibujo'
   const [view, setView] = useState<View>('todos')
   const [q, setQ] = useState('')
   const [form, setForm] = useState<{ draft: Draft; edit?: Notebook } | null>(null)
   const [menu, setMenu] = useState<string | null>(null)
   const [busy, setBusy] = useState('')
-  const [draw, setDraw] = useState<'menu' | 'laminas' | null>(null)
+  const [draw, setDraw] = useState<'laminas' | 'animar' | null>(null)
   const [erase, setErase] = useState<Notebook | null>(null)
 
   /** Tarjetas de cada cuaderno que no está en la papelera. */
@@ -78,9 +92,10 @@ export function Library({ onOpen, onHelp }: { onOpen(n: Notebook, start?: Start)
     onOpen(await createNotebook({ ...surprise(), title }))
   }
 
-  const drawing = async (start?: Start) => {
-    const title = 'Dibujo del ' + new Date().toLocaleDateString('es-CO', { day: 'numeric', month: 'long' })
-    onOpen(await createNotebook({ ...surprise(), title, template: 'blanco', size: innerWidth > innerHeight ? 'panoramica' : 'vertical' }), start)
+  const drawing = async (start?: Start, kind: Kind = 'dibujo') => {
+    const film = kind === 'animacion'
+    const title = (film ? 'Animación del ' : 'Dibujo del ') + new Date().toLocaleDateString('es-CO', { day: 'numeric', month: 'long' })
+    onOpen(await createNotebook({ ...surprise(), title, kind, template: 'blanco', size: film || innerWidth > innerHeight ? 'panoramica' : 'vertical' }), start)
   }
 
   const openPdf = () => pickFile('application/pdf,.pdf', async (f) => {
@@ -124,22 +139,31 @@ export function Library({ onOpen, onHelp }: { onOpen(n: Notebook, start?: Start)
       ...(decks.has(n.id) ? [{ icon: 'tarjetas', label: 'Estudiar', run: () => setStudy({ title: n.title, cards: decks.get(n.id)! }) }] : []),
       { icon: 'editar', label: 'Personalizar', run: () => setForm({ draft: n, edit: n }) },
       { icon: 'estrella', label: n.fav ? 'Quitar de favoritos' : 'Marcar como favorito', run: () => update({ ...n, fav: !n.fav }) },
+      ...(kindOf(n) === 'animacion' ? [] : [{
+        icon: 'mover', label: art ? 'Pasar a Notas' : 'Pasar a Dibujo',
+        run: async () => {
+          await update({ ...n, kind: art ? 'notas' : 'dibujo' })
+          toast(art ? 'Ahora está en Notas' : 'Ahora está en Dibujo', 'Deshacer', () => update(n))
+        },
+      }]),
       { icon: 'duplicar', label: 'Duplicar', run: async () => { await duplicateNotebook(n); await refresh() } },
       { icon: 'abrir', label: 'Guardar copia', run: () => backup([n], n) },
       {
         icon: 'basura', label: 'Mover a la papelera', danger: true,
         run: async () => {
           await update({ ...n, trashed: Date.now() })
-          toast('Cuaderno en la papelera', 'Deshacer', () => update(n))
+          toast(art ? 'Dibujo en la papelera' : 'Cuaderno en la papelera', 'Deshacer', () => update(n))
         },
       },
     ]
 
-  const shown = (list ?? []).filter((n) =>
+  const mine = (list ?? []).filter((n) => sectionOf(n) === section)
+  const shown = mine.filter((n) =>
     (view === 'papelera' ? n.trashed : !n.trashed && (view === 'todos' || n.fav)) && plain(n.title).includes(plain(q)))
   const deckCards = [...decks.values()].flat()
   const due = deckCards.filter((c) => isDue(c))
   const live = (list ?? []).filter((n) => !n.trashed)
+  const some = mine.some((n) => !n.trashed)
 
   return (
     <main class="library">
@@ -157,20 +181,38 @@ export function Library({ onOpen, onHelp }: { onOpen(n: Notebook, start?: Start)
           )}
         </div>
       </Hero>
-      <div class="lib-actions">
+      <div class="sections" role="tablist" aria-label="Secciones">
+        <button type="button" role="tab" aria-selected={!art} onClick={() => setSection('notas')}><Icon n="editar" />Notas</button>
+        <button type="button" role="tab" aria-selected={art} onClick={() => setSection('dibujo')}><Icon n="paleta" />Dibujo</button>
+      </div>
+      {!art && <div class="lib-actions three" key="notas">
         <Act label="Nota rápida" hint="Abre y escribe" ave="colibri" tone="sol" onClick={quick}>
           <path d="M120 27C112 44 126 52 116 62S92 60 84 74S60 92 34 88" fill="none" stroke="#1a2238" stroke-width="4.500" stroke-linecap="round" />
-        </Act>
-        <Act label="Dibujar" hint="Colorea, calca, crea" ave="guacamaya" tone="rojo" onClick={() => setDraw('menu')}>
-          <path d="M44 92C60 78 74 100 92 86S112 78 118 84" fill="none" stroke="#ffd447" stroke-width="6" stroke-linecap="round" />
-        </Act>
-        <Act label="Abrir PDF" hint="Subraya y anota" ave="condor" tone="verde" onClick={openPdf}>
-          <path d="M62 58H86L98 70V102H62Z" fill="#fff" /><path d="M86 58V70H98Z" fill="#c9d6ee" /><path d="M69 78H91M69 86H91M69 94H83" stroke="#e0483e" stroke-width="3" stroke-linecap="round" />
         </Act>
         <Act label="Nuevo cuaderno" hint="Escoge la portada" ave="tucan" tone="azul" onClick={() => setForm({ draft: surprise() })}>
           <path d="M34 76H104V96Q104 100 100 100H34Z" fill="#ffc531" /><path d="M34 76H46V100H34Z" fill="#e0483e" /><path d="M52 94H102" stroke="#fff" stroke-width="5" />
         </Act>
-      </div>
+        <Act label="Abrir PDF" hint="Subraya y anota" ave="condor" tone="verde" onClick={openPdf}>
+          <path d="M62 58H86L98 70V102H62Z" fill="#fff" /><path d="M86 58V70H98Z" fill="#c9d6ee" /><path d="M69 78H91M69 86H91M69 94H83" stroke="#e0483e" stroke-width="3" stroke-linecap="round" />
+        </Act>
+      </div>}
+      {art && <div class="lib-actions five" key="dibujo">
+        <Act label="Hoja en blanco" hint="Todos los pinceles" ave="guacamaya" tone="rojo" onClick={() => void drawing()}>
+          <path d="M44 92C60 78 74 100 92 86S112 78 118 84" fill="none" stroke="#ffd447" stroke-width="6" stroke-linecap="round" />
+        </Act>
+        <Act label="Colorear" hint="Tocas y se pinta" ave="colibri" tone="sol" onClick={() => setDraw('laminas')}>
+          <g stroke="#1a2238" stroke-width="3"><circle cx="66" cy="90" r="9" fill="#e0483e" /><circle cx="88" cy="90" r="9" fill="#2f55d4" /><circle cx="110" cy="90" r="9" fill="#fff" /></g>
+        </Act>
+        <Act label="Animar" hint="Tus dibujos se mueven" ave="gallito" tone="azul" onClick={() => setDraw('animar')}>
+          <path d="M8 90h.01M30 78h.01M54 88h.01M80 82h.01" stroke="#ffd447" stroke-width="9" stroke-linecap="round" /><path d="M98 74V100L120 87Z" fill="#fff" />
+        </Act>
+        <Act label="Calcar" hint="Dibuja sobre una foto" ave="tucan" tone="verde" onClick={() => pickFile('image/*', (photo) => void drawing({ calcar: photo }))}>
+          <path d="M62 76H116V104H62Z" fill="#cfe8fb" /><path d="M62 104L80 86L92 96L102 88L116 104Z" fill="#8fd1ab" /><path d="M62 104L80 86L92 96L102 88L116 104" fill="none" stroke="#1a2238" stroke-width="3" stroke-linejoin="round" />
+        </Act>
+        <Act label="Mandala" hint="El resto sale solo" ave="corocora" tone="morado" onClick={() => void drawing({ simetria: true })}>
+          <g fill="#ffd447" transform="translate(100 88)">{[0, 60, 120, 180, 240, 300].map((a) => <ellipse key={a} cy="-10" rx="4.500" ry="9" transform={`rotate(${a})`} />)}<circle r="4" fill="#fff" /></g>
+        </Act>
+      </div>}
       {list && !persistent && <p class="warn">Este navegador no permite guardar aquí. Lo que hagas se perderá al cerrar la página.</p>}
       <nav class="lib-bar">
         <div class="tabs" role="tablist">
@@ -178,28 +220,28 @@ export function Library({ onOpen, onHelp }: { onOpen(n: Notebook, start?: Start)
             <button type="button" role="tab" aria-selected={view === v} key={v} onClick={() => setView(v)}>{VIEWS[v]}</button>
           ))}
         </div>
-        {!!due.length && <Btn icon="tarjetas" label={due.length === 1 ? 'Repasar 1 tarjeta' : `Repasar ${due.length} tarjetas`} text class="soft due" onClick={() => setStudy({ title: 'Todos los cuadernos', cards: deckCards })} />}
+        {!art && !!due.length && <Btn icon="tarjetas" label={due.length === 1 ? 'Repasar 1 tarjeta' : `Repasar ${due.length} tarjetas`} text class="soft due" onClick={() => setStudy({ title: 'Todos los cuadernos', cards: deckCards })} />}
         <label class="search">
           <Icon n="buscar" />
-          <input id="buscar" type="search" placeholder="Buscar cuaderno" aria-label="Buscar cuaderno" value={q} onInput={(e) => setQ(e.currentTarget.value)} />
+          <input id="buscar" type="search" placeholder={art ? 'Buscar dibujo' : 'Buscar cuaderno'} aria-label={art ? 'Buscar dibujo' : 'Buscar cuaderno'} value={q} onInput={(e) => setQ(e.currentTarget.value)} />
         </label>
       </nav>
       {list && (
         <ul class="shelf">
           {view === 'todos' && !q && (
             <li>
-              <button type="button" class="new-book" onClick={() => setForm({ draft: surprise() })}>
-                <Icon n="mas" /><span>{live.length ? 'Nuevo cuaderno' : 'Crea tu primer cuaderno'}</span>
+              <button type="button" class="new-book" onClick={() => (art ? void drawing() : setForm({ draft: surprise() }))}>
+                <Icon n="mas" /><span>{art ? (some ? 'Nuevo dibujo' : 'Haz tu primer dibujo') : some ? 'Nuevo cuaderno' : 'Crea tu primer cuaderno'}</span>
               </button>
             </li>
           )}
           {shown.map((n) => (
             <li key={n.id}>
               <button type="button" class="book" data-book={n.id} aria-label={`Abrir ${n.title}`} onClick={() => n.trashed ? setMenu(n.id) : onOpen(n)}>
-                <Cover pattern={n.pattern} color={n.color} title={n.title} />
+                <NotebookCover n={n} />
               </button>
               <div class="book-foot">
-                <p>{n.fav && <Icon n="estrella" fill />}{n.pages.length} {n.pages.length === 1 ? 'página' : 'páginas'}, {when(n.updated)}</p>
+                <p>{n.fav && <Icon n="estrella" fill />}{pageCount(n)} {n.kind === 'animacion' ? (pageCount(n) === 1 ? 'cuadro' : 'cuadros') : pageCount(n) === 1 ? 'página' : 'páginas'}, {when(n.updated)}</p>
                 <div class="anchor">
                   <Btn icon="puntos" label={`Opciones de ${n.title}`} onClick={() => setMenu(n.id)} />
                   {menu === n.id && <Menu class="right up" items={actions(n)} onClose={() => setMenu(null)} />}
@@ -210,11 +252,11 @@ export function Library({ onOpen, onHelp }: { onOpen(n: Notebook, start?: Start)
         </ul>
       )}
       {list && !shown.length && (view !== 'todos' || q) && (
-        <p class="empty">{q ? `Ningún cuaderno se llama “${q}”.` : view === 'favoritos' ? 'Marca un cuaderno como favorito desde su menú y aparecerá aquí.' : 'La papelera está vacía.'}</p>
+        <p class="empty">{q ? `Ningún ${art ? 'dibujo' : 'cuaderno'} se llama “${q}”.` : view === 'favoritos' ? `Marca un ${art ? 'dibujo' : 'cuaderno'} como favorito desde su menú y aparecerá aquí.` : 'La papelera está vacía.'}</p>
       )}
       {form && (
         <NotebookForm
-          initial={form.draft} editing={!!form.edit} onClose={() => setForm(null)}
+          initial={form.draft} editing={form.edit} onClose={() => setForm(null)}
           onSave={async (d) => {
             setForm(null)
             if (form.edit) await update({ ...form.edit, title: d.title, pattern: d.pattern, color: d.color })
@@ -222,15 +264,8 @@ export function Library({ onOpen, onHelp }: { onOpen(n: Notebook, start?: Start)
           }}
         />
       )}
-      {draw === 'menu' && (
-        <DrawSheet
-          title="¿Qué quieres dibujar?" tools={['blanco', 'colorear', 'calcar', 'simetria']} onClose={() => setDraw(null)}
-          onPick={(t) => {
-            if (t === 'colorear') setDraw('laminas')
-            else if (t === 'calcar') pickFile('image/*', (photo) => void drawing({ calcar: photo }))
-            else void drawing(t === 'simetria' ? { simetria: true } : undefined)
-          }}
-        />
+      {draw === 'animar' && (
+        <CastSheet title="¿Qué quieres animar?" blank onPick={(k) => void drawing(k ? { personaje: k } : undefined, 'animacion')} onClose={() => setDraw(null)} />
       )}
       {draw === 'laminas' && <LaminaSheet onPick={(lamina) => void drawing({ lamina })} onPhoto={(foto) => void drawing({ foto })} onClose={() => setDraw(null)} />}
       {study && <Study title={study.title} cards={study.cards} mode="repaso" onGrade={(c) => void regrade(c)} onClose={() => { setStudy(null); void refresh() }} />}

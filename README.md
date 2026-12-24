@@ -8,7 +8,9 @@ Cuadernos para escribir a mano y dibujar en tablet, celular o computador. Sin cu
 - **Gestos:** dos dedos acercan y mueven la hoja, un toque con dos dedos deshace y con tres rehace. Cuando usas un lápiz, el dedo deja de dibujar y solo mueve la hoja.
 - **Figuras:** dibuja una línea, óvalo, rectángulo o triángulo y deja la punta quieta: se endereza sola.
 - **Letra a texto:** con el botón de la barra encendido, tu letra cambia a texto cuando haces una pausa. También puedes convertir lo que encierres con el lazo. Ver abajo.
-- **Colorear:** doce láminas de Colombia, o una foto tuya convertida en dibujo. Tocas un espacio y se pinta; el gotero copia cualquier color de la hoja.
+- **Notas y Dibujo por separado:** cada sección con sus herramientas y su propia estantería.
+- **Animar:** cuadro por cuadro, con el cuadro anterior tenue y un fondo fijo. O escoge un personaje, o algo que dibujaste, y se mueve solo: salta, pasea, sigue el camino que le dibujes. Se guarda en video.
+- **Colorear:** veinticuatro láminas de Colombia, o una foto tuya convertida en dibujo. Tocas un espacio y se pinta; el gotero copia cualquier color de la hoja.
 - **Calcar:** elige una foto y dibuja encima. Puedes ver solo sus líneas, moverla o esconderla, y al terminar queda solo tu dibujo.
 - **Mandala, regla y perspectiva:** ayudas que se ven mientras dibujas y no quedan en la hoja.
 - **Video de tu dibujo:** se hace solo, trazo por trazo, y se guarda para compartir.
@@ -53,6 +55,7 @@ npm run build    # versión final en dist/
 | `src/lib/geometry.ts` | Goma, lazo y reconocimiento de figuras |
 | `src/lib/fill.ts`, `guides.ts`, `lines.ts` | Balde, ayudas para dibujar y líneas de una foto |
 | `src/lib/timelapse.ts` | Video del dibujo |
+| `src/lib/film.ts`, `motion.ts`, `personajes.ts` | Animaciones: cuadros, movimientos y personajes |
 | `src/lib/layers.ts`, `pdf.ts` | Capas y lectura de PDF |
 | `src/lib/db.ts`, `library.ts` | Guardado y copias |
 | `src/ui/` | Pantallas |

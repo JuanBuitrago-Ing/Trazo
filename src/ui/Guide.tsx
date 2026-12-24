@@ -11,6 +11,7 @@ interface Topic { id: string; name: string; hint: string; ave: Ave; tone: string
 const TOPICS: Topic[] = [
   {
     id: 'basico', name: 'Lo básico', hint: 'Los gestos que más vas a usar', ave: 'colibri', tone: 'sol', steps: [
+      { id: 'secciones', title: 'Notas y Dibujo van aparte', text: 'Cada sección tiene sus botones y sus cuadernos. Cambia de una a otra con las pestañas del inicio.' },
       { id: 'escribe', title: 'Escribe con el lápiz o con el dedo', text: 'Apenas usas el lápiz, el dedo deja de rayar y pasa a mover la hoja. Así apoyas la mano tranquilo.' },
       { id: 'deshacer', title: 'Dos dedos: deshacer', text: 'Toca la hoja con dos dedos a la vez y se quita lo último que hiciste. Con tres dedos, vuelve.', practice: 'dos toques' },
       { id: 'pasar', title: 'Desliza dos dedos: pasar la hoja', text: 'Hacia la izquierda avanzas y hacia la derecha vuelves. También puedes tocar la flechita de la esquina.', practice: 'deslizar' },
@@ -27,18 +28,20 @@ const TOPICS: Topic[] = [
       { id: 'texto', title: 'Tu letra se vuelve texto', text: 'Enciende Letra a texto en la barra de arriba. La primera vez te pide las claves de MyScript, y necesita internet.' },
       { id: 'audio', title: 'Graba la clase mientras escribes', text: 'Toca el micrófono. Al escuchar la grabación ves qué anotabas en cada momento.' },
       { id: 'pdf', title: 'Abre un PDF y escribe encima', text: 'Desde Abrir PDF en el inicio. Para sumarlo a un cuaderno, usa los tres puntos y Agregar un PDF.' },
-      { id: 'fotos', title: 'Fotos y stickers', text: 'Las fotos se agregan con el botón de imagen. Los stickers están en Dibujar y en los tres puntos.' },
+      { id: 'fotos', title: 'Fotos y stickers', text: 'Las fotos se agregan con el botón de imagen. Los stickers están en los tres puntos.' },
     ],
   },
   {
-    id: 'dibujo', name: 'Dibujar', hint: 'Colorear, calcar, mandalas y más', ave: 'guacamaya', tone: 'rojo', steps: [
-      { id: 'colorear', title: 'Colorea dibujos de Colombia', text: 'Toca Dibujar y luego Colorear. Escoge un dibujo o usa una foto tuya, y toca cada espacio para pintarlo.' },
+    id: 'dibujo', name: 'Dibujar', hint: 'Colorear, animar, calcar y más', ave: 'guacamaya', tone: 'rojo', steps: [
+      { id: 'colorear', title: 'Colorea dibujos de Colombia', text: 'En Dibujo, toca Colorear. Escoge uno de los 24 dibujos o usa una foto tuya, y toca cada espacio para pintarlo.' },
+      { id: 'vida', title: 'Dale vida a un dibujo', text: 'En Animar, escoge un personaje o encierra lo tuyo con el lazo. Toca Dar vida y elige cómo se mueve, o dibújale el camino.' },
+      { id: 'cuadros', title: 'Anima cuadro por cuadro', text: 'Dibuja, toca el más y cambia un poquito el dibujo. El cuadro anterior se ve clarito para guiarte. Con el botón rojo lo ves moverse.' },
       { id: 'balde', title: 'El balde y el gotero', text: 'El balde llena un espacio cerrado con un toque. El gotero copia cualquier color de tu dibujo.' },
-      { id: 'calcar', title: 'Calca una foto', text: 'En Dibujar, escoge Calcar una foto. Queda clarita debajo para repasarla, y al final se quita.' },
-      { id: 'mandala', title: 'Mandalas y espejo', text: 'Dibujas un lado y el resto sale solo. Puedes escoger cuántas puntas quieres.' },
-      { id: 'regla', title: 'Regla y perspectiva', text: 'Apoya el lápiz en la regla y la línea sale recta. La perspectiva te guía para hacer calles, cuartos y cajas.' },
+      { id: 'calcar', title: 'Calca una foto', text: 'En Dibujo, toca Calcar y escoge la foto. Queda clarita debajo para repasarla, y al final se quita.' },
+      { id: 'mandala', title: 'Mandalas y espejo', text: 'En Dibujo, toca Mandala. Dibujas un lado y el resto sale solo. Puedes escoger cuántas puntas quieres.' },
+      { id: 'regla', title: 'Regla y perspectiva', text: 'Están en Ideas para dibujar, el botón de la paleta. Apoya el lápiz en la regla y la línea sale recta. La perspectiva te guía para hacer calles y cajas.' },
       { id: 'capas', title: 'Dibuja por capas', text: 'Como hojas transparentes, una sobre otra. Borras o pintas en una sin dañar las demás.' },
-      { id: 'video', title: 'Mira tu dibujo hacerse solo', text: 'En Dibujar, escoge Video de tu dibujo. Lo ves trazo por trazo y lo puedes compartir.' },
+      { id: 'video', title: 'Mira tu dibujo hacerse solo', text: 'En Ideas para dibujar, escoge Video de tu dibujo. Lo ves trazo por trazo y lo puedes compartir.' },
     ],
   },
   {
@@ -49,7 +52,7 @@ const TOPICS: Topic[] = [
   },
   {
     id: 'orden', name: 'Organizar', hint: 'Portadas, páginas y copias', ave: 'tucan', tone: 'azul', steps: [
-      { id: 'portada', title: 'Cada cuaderno con su portada', text: 'Escoge un lugar de Colombia y el color del lomo. Lo cambias cuando quieras en los tres puntos del cuaderno, en Personalizar.' },
+      { id: 'portada', title: 'Cada cuaderno con su portada', text: 'En Notas escoges un lugar de Colombia y el color del lomo. Lo cambias cuando quieras en los tres puntos del cuaderno, en Personalizar.' },
       { id: 'paginas', title: 'Ordena tus páginas', text: 'Toca la flechita de la esquina y después el número. Ahí las mueves, las duplicas o las borras.' },
       { id: 'compartir', title: 'Comparte lo que haces', text: 'Con el botón de exportar mandas una página como imagen o el cuaderno entero en PDF.' },
       { id: 'copia', title: 'Guarda una copia', text: 'Tus cuadernos viven solo en este dispositivo. En el inicio, toca los tres puntos y Guardar copia de todo.' },

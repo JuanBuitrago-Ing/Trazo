@@ -5,6 +5,18 @@ export interface Lamina { id: string; name: string; art: string }
 
 export const LAMINAS: Lamina[] = ([
   ['ballena', 'Ballena de Nuquí'],
+  ['guacamaya', 'Guacamaya'],
+  ['jaguar', 'Jaguar'],
+  ['oso', 'Oso de anteojos'],
+  ['tortuga', 'Tortuga marina'],
+  ['titi', 'Tití cabeciblanco'],
+  ['rana', 'Rana dorada'],
+  ['tucan', 'Tucán'],
+  ['delfin', 'Delfín rosado'],
+  ['chiguiro', 'Chigüiros del Llano'],
+  ['silleta', 'Silleta de flores'],
+  ['carnaval', 'Marimonda de carnaval'],
+  ['finca', 'Finca cafetera'],
   ['frailejones', 'Frailejones del páramo'],
   ['monserrate', 'Cerro de Monserrate'],
   ['colibri', 'Colibrí y orquídeas'],

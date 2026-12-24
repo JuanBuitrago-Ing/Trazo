@@ -104,8 +104,14 @@ export interface Page {
   els: El[]
 }
 
+/** Sin `kind` es un cuaderno de notas. En una animación, la primera página es el fondo y las demás, los cuadros. */
+export type Kind = 'notas' | 'dibujo' | 'animacion'
+
 export interface Notebook {
   id: string
+  kind?: Kind
+  /** Cuadros por segundo de una animación. */
+  fps?: number
   title: string
   pattern: string
   color: string

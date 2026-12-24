@@ -3,26 +3,30 @@ import type { Card, El, Layer, Notebook, Page, Recording, Stroke, TextEl, TextFo
 import { uid } from '../types'
 import { clock, Player, Recorder, type MicFail } from '../lib/audio'
 import { deleteAsset, deletePage, getCards, getPages, putCards, putNotebook, putPage } from '../lib/db'
-import { FONTS, inkOn, pageToCanvas, textHeight } from '../lib/draw'
+import { FONTS, inkOn, textHeight } from '../lib/draw'
 import { addCalco, calcoOf, removeCalco } from '../lib/calco'
 import { DEFAULT_COLORS, Engine, newHistory, type History, type ToolState } from '../lib/engine'
 import { deliver, notebookPdf, pagePng } from '../lib/export'
 import type { Rect } from '../lib/geometry'
 import { newPerspective, type Guide } from '../lib/guides'
-import { getImage, imagesOf, onImage } from '../lib/images'
-import { blankPage, storeImage } from '../lib/library'
+import { cel, DEFAULT_FPS, Film, FPS, loop } from '../lib/film'
+import { getImage, imagesOf } from '../lib/images'
+import { blankPage, kindOf, storeImage } from '../lib/library'
 import { BASE, layersOf } from '../lib/layers'
 import { android } from '../lib/native'
 import { photoLines, sheetLines } from '../lib/lines'
+import { animate, MAX_FRAMES, type Motion } from '../lib/motion'
 import { PAPERS } from '../lib/paper'
 import { importPdf } from '../lib/pdf'
 import { FAIL_TEXT, getKeys, RecognitionError, recognizeText } from '../lib/recognize'
 import { filled } from '../lib/study'
 import { straighten } from '../lib/straighten'
 import { STICKERS, stickerUrl } from '../lib/stickers'
-import { ENDLESS, pageArea } from '../lib/view'
+import { ENDLESS } from '../lib/view'
 import { hasDrawing } from '../lib/timelapse'
 import { typeset } from '../lib/typeset'
+import { AnimBar } from './AnimBar'
+import { AnimSheet } from './AnimSheet'
 import { CalcoBar, GuideBar } from './AssistBar'
 import { AudioPanel } from './AudioPanel'
 import { CardsPanel, EXAMPLE, type CardDraft } from './CardsPanel'
@@ -30,6 +34,8 @@ import { DrawSheet, LaminaSheet, type DrawTool } from './DrawSheet'
 import { HandToText } from './HandToText'
 import { LAMINAS } from './laminas'
 import { LayersPanel } from './LayersPanel'
+import { CastSheet, MotionSheet } from './MotionSheet'
+import { PageThumb } from './PageThumb'
 import { pdfFail } from './Library'
 import { PaperPicker } from './PaperPicker'
 import { Icon } from './icons'
@@ -61,9 +67,11 @@ const toState = (p: Prefs): ToolState => ({
   size: p.sizes[p.tool] ?? SIZES[p.tool].list[1],
 })
 
-/** Pausa que marca el final de lo que se estaba escribiendo. */
 /** Alto de la barra de arriba. */
 const BAR = 56
+/** Alto de la tira de cuadros de una animación. */
+const strip = () => (innerHeight <= 500 ? 58 : 76)
+/** Pausa que marca el final de lo que se estaba escribiendo. */
 const PAUSE_MS = 1400
 const MIC_FAIL: Record<MicFail, string> = {
   permiso: 'No hay permiso para usar el micrófono. Actívalo en los ajustes del navegador.',
@@ -75,11 +83,17 @@ const WRITING: Tool[] = ['pluma', 'boligrafo', 'lapiz']
 let clipboard: El[] = []
 
 /** Con qué se abre un dibujo nuevo. */
-export interface Start { lamina?: string; foto?: File; calcar?: File; simetria?: true }
+export interface Start { lamina?: string; foto?: File; calcar?: File; simetria?: true; personaje?: string }
 
-type Panel = 'paginas' | 'papel' | 'dibujar' | 'laminas' | 'video' | 'stickers' | 'exportar' | 'letra' | null
+type Panel = 'paginas' | 'papel' | 'dibujar' | 'laminas' | 'video' | 'stickers' | 'exportar' | 'letra' | 'movimiento' | 'personajes' | null
 
 export function Editor({ notebook, start, onClose, onHelp }: { notebook: Notebook; start?: Start; onClose(n: Notebook): void; onHelp(): void }) {
+  const kind = kindOf(notebook)
+  /** Las herramientas de dibujo y las de notas van aparte. */
+  const art = kind !== 'notas'
+  const film = kind === 'animacion'
+  const stripH = useRef(film ? strip() : 0).current
+  const barH = BAR + stripH
   const host = useRef<HTMLDivElement>(null)
   const engine = useRef<Engine | null>(null)
   const nb = useRef(notebook)
@@ -124,6 +138,11 @@ export function Editor({ notebook, start, onClose, onHelp }: { notebook: Noteboo
   /** Botones de pasar página a la vista; si no, solo la flechita de la esquina. */
   const [paging, setPaging] = useState(false)
   const [picking, setPickingState] = useState(false)
+  /** Animación: si está corriendo, si se ve el cuadro anterior y el camino que falta por dibujar. */
+  const [playing, setPlaying] = useState(false)
+  const [ghost, setGhost] = useState(true)
+  const pathFor = useRef<El[] | null>(null)
+  const cels = useRef<{ back?: Page; c?: HTMLCanvasElement }>({})
   /** Herramienta que se usaba antes de mover la foto de calcar. */
   const moving = useRef<Tool | null>(null)
   const [tracing, setTracing] = useState(false)
@@ -179,13 +198,15 @@ export function Editor({ notebook, start, onClose, onHelp }: { notebook: Noteboo
     let h = histories.current.get(p.id)
     if (!h) histories.current.set(p.id, (h = newHistory()))
     const before = turn ? engine.current!.shot() : null
-    engine.current!.load(p, h)
+    engine.current!.load(p, h, film && ready)
+    if (film) void showUnder()
     // Una lámina o una foto para calcar se abre entera.
     if (layersOf(p).some((l) => l.role)) seeAll()
     if (turn) turnLeaf(host.current!, turn, before, () => engine.current!.shot())
     nb.current = { ...nb.current, last: index.current }
     void putNotebook(nb.current)
     rerender()
+    if (film) return
     // Las imágenes de al lado se cargan ya, para que al deslizar la hoja no salga vacía.
     for (const n of [i - 1, i + 1]) if (pages.current[n]) imagesOf(pages.current[n]).forEach((src) => getImage(src))
   }
@@ -211,7 +232,7 @@ export function Editor({ notebook, start, onClose, onHelp }: { notebook: Noteboo
   }
 
   const removePage = async (i: number) => {
-    if (pages.current.length === 1) {
+    if (pages.current.length === (film ? 2 : 1)) {
       engine.current!.clearPage()
       toast('Página limpia', 'Deshacer', () => engine.current?.undo())
       return
@@ -223,7 +244,7 @@ export function Editor({ notebook, start, onClose, onHelp }: { notebook: Noteboo
     goTo(index.current > i || index.current >= pages.current.length ? index.current - 1 : index.current)
     // La página sigue guardada hasta que pasa el tiempo para deshacer.
     const t = setTimeout(() => void deletePage(gone.id), 8000)
-    toast('Página eliminada', 'Deshacer', async () => {
+    toast(film ? 'Cuadro borrado' : 'Página eliminada', 'Deshacer', async () => {
       clearTimeout(t)
       await putPage(gone)
       pages.current = [...pages.current.slice(0, i), gone, ...pages.current.slice(i)]
@@ -234,7 +255,7 @@ export function Editor({ notebook, start, onClose, onHelp }: { notebook: Noteboo
 
   const movePage = async (i: number, d: number) => {
     const j = i + d
-    if (j < 0 || j >= pages.current.length) return
+    if (j < (film ? 1 : 0) || j >= pages.current.length) return
     const current = page().id
     const l = [...pages.current]
     ;[l[i], l[j]] = [l[j], l[i]]
@@ -246,15 +267,134 @@ export function Editor({ notebook, start, onClose, onHelp }: { notebook: Noteboo
   }
 
   const next = () => {
+    if (film) return index.current < pages.current.length - 1 ? goTo(index.current + 1) : void addCel()
     if (index.current < pages.current.length - 1) goTo(index.current + 1, 1)
     else if (page().els.length || page().bg) void addPage(pages.current.length)
     else toast('Esta ya es una página nueva')
   }
-  const prev = () => index.current > 0 && goTo(index.current - 1, -1)
+  const prev = () => index.current > 0 && goTo(index.current - 1, film ? 0 : -1)
+
+  // ---------- animación ----------
+
+  /** Debajo del cuadro van el fondo y, tenue, el cuadro anterior. */
+  const showUnder = async (on = ghost) => {
+    const at = index.current
+    const [back, ...frames] = pages.current
+    if (cels.current.back !== back) cels.current = { back, c: await cel(back, 1.25) }
+    const near = at ? frames[at - 2] : frames[0]
+    const under = [
+      ...(at ? [{ c: cels.current.c!, opacity: 1 }] : []),
+      ...(on && near ? [{ c: await cel(near, 1), opacity: 0.25 }] : []),
+    ]
+    if (index.current === at) engine.current?.setUnder(under)
+  }
+
+  const full = () => {
+    if (pages.current.length <= MAX_FRAMES) return false
+    toast(`Una animación llega hasta ${MAX_FRAMES} cuadros`)
+    return true
+  }
+  const addCel = async (copy = false) => {
+    if (full()) return
+    if (!index.current) return addPage(pages.current.length, undefined, 0)
+    await addPage(index.current + 1, copy ? page() : undefined, 0)
+  }
+
+  /** Mira la animación encima de la hoja. Un toque la detiene. */
+  const cinema = useRef<HTMLDivElement>(null)
+  const togglePlay = () => {
+    closeText()
+    engine.current?.clearSelection()
+    if (!playing && pages.current.length < 3) return toast('Agrega otro cuadro, o toca Dar vida para que se haga solo')
+    setPlaying(!playing)
+  }
+  const fps = nb.current.fps ?? DEFAULT_FPS
+  useEffect(() => {
+    if (!playing) return
+    let stop: (() => void) | undefined
+    let alive = true
+    void Film.open(pages.current, Math.min(1600, innerWidth * Math.min(devicePixelRatio, 2))).then((f) => {
+      if (!alive || !cinema.current) return
+      const { clientWidth: w, clientHeight: h } = cinema.current
+      const k = Math.min((w - 32) / page().w, (h - 32) / page().h)
+      Object.assign(f.canvas.style, { width: `${page().w * k}px`, height: `${page().h * k}px` })
+      cinema.current.replaceChildren(f.canvas)
+      stop = loop(f, fps, (i) => cinema.current?.style.setProperty('--at', `${(i + 1) / f.count}`))
+    })
+    return () => {
+      alive = false
+      stop?.()
+    }
+  }, [playing, fps])
+  const setFps = (n: number) => {
+    nb.current = { ...nb.current, fps: n, updated: Date.now() }
+    void putNotebook(nb.current)
+    rerender()
+  }
+
+  const magic = () => {
+    closeText()
+    if (engine.current!.selection().length) return setPanel('movimiento')
+    if (!index.current) return toast('El fondo se queda quieto. Escoge un cuadro para dar vida a algo.')
+    if (!page().els.length) return setPanel('personajes')
+    setPrefs({ tool: 'lazo' })
+    toast('Encierra lo que quieres que se mueva', 'Traer un personaje', () => setPanel('personajes'))
+  }
+
+  const giveLife = (m: Motion) => {
+    setPanel(null)
+    const els = engine.current!.selection()
+    if (!els.length || !index.current) return
+    if (m !== 'camino') return void makeCels(els, m)
+    pathFor.current = els
+    engine.current!.clearSelection()
+    setGuide(null)
+    setPrefs({ tool: 'boligrafo' })
+    toast('Dibuja el camino por donde va a pasar')
+  }
+
+  /** Hace los cuadros del movimiento. Se deshace todo de una vez. */
+  const makeCels = async (els: El[], m: Motion, path?: number[]) => {
+    const at = index.current
+    engine.current!.clearSelection()
+    const before = pages.current
+    const after = animate(before, at, els, m, uid, path)
+    const had = new Set(before.map((p) => p.id))
+    const fresh = after.filter((p) => !had.has(p.id))
+    const put = async (list: Page[]) => {
+      pages.current = list
+      for (const p of list) histories.current.delete(p.id)
+      pending.current.clear()
+      try {
+        await Promise.all(list.map(putPage))
+        await savePageList()
+      } catch {
+        toast('No hay espacio para guardar. Exporta y borra algún cuaderno.')
+      }
+      if (engine.current) goTo(at)
+    }
+    await put(after)
+    setPlaying(true)
+    toast('¡Tiene vida! Toca la hoja para parar.', 'Deshacer', async () => {
+      setPlaying(false)
+      await put(before)
+      await Promise.all(fresh.map((p) => deletePage(p.id)))
+    })
+  }
+
+  const addCharacter = (key: string) => {
+    setPanel(null)
+    const s = STICKERS[key]
+    if (!s) return
+    if (!index.current) goTo(1)
+    insert('st:' + key, s.w, s.h, true)
+    setPanel('movimiento')
+  }
 
   /** Hoja que se está pasando con el dedo. `fresh`: es nueva y se agrega al soltarla. */
   const swiping = useRef<{ leaf: ReturnType<typeof dragLeaf>; to: number; fresh?: Page } | null>(null)
   const turnStart = (dir: 1 | -1) => {
+    if (film) return false
     const to = index.current + dir
     if (to < 0) return false
     closeText()
@@ -368,7 +508,19 @@ export function Editor({ notebook, start, onClose, onHelp }: { notebook: Noteboo
     }, PAUSE_MS)
   }
 
-  const onStroke = (s: Stroke) => {
+  const onStroke = (s: Stroke, snapped: boolean) => {
+    if (pathFor.current) {
+      const els = pathFor.current
+      if (s.p.length < 12) {
+        engine.current!.undo()
+        return toast('Dibuja una línea más larga: por ahí va a pasar')
+      }
+      pathFor.current = null
+      engine.current!.undo()
+      setPrefs({ tool: 'lazo' })
+      return void makeCels(els, 'camino', s.p)
+    }
+    if (art || snapped) return
     if (!prefsRef.current.toText || !WRITING.includes(s.tool)) return
     written.current.push(s)
     waitPause()
@@ -614,9 +766,10 @@ export function Editor({ notebook, start, onClose, onHelp }: { notebook: Noteboo
         turnMove: (p) => swiping.current?.leaf.move(p),
         turnEnd: (done) => handlers.current.turnEnd(done),
         drawing: setDrawing,
-        stroke: (s) => handlers.current.onStroke(s),
+        stroke: (s, snapped) => handlers.current.onStroke(s, snapped),
       })
       e.binding = coverColor
+      e.whole = film && innerHeight > 500
       if (import.meta.env.DEV) (window as unknown as { __trazo: Engine }).__trazo = e
       goTo(nb.current.last)
       setReady(true)
@@ -624,6 +777,7 @@ export function Editor({ notebook, start, onClose, onHelp }: { notebook: Noteboo
       if (start?.foto) void colorPhoto(start.foto)
       if (start?.calcar) void trace(start.calcar)
       if (start?.simetria) mandala()
+      if (start?.personaje) addCharacter(start.personaje)
     })
     const hide = () => {
       if (document.visibilityState === 'hidden') {
@@ -693,9 +847,9 @@ export function Editor({ notebook, start, onClose, onHelp }: { notebook: Noteboo
 
   // ---------- insertar y exportar ----------
 
-  const insert = (src: string, w: number, h: number) => {
+  const insert = (src: string, w: number, h: number, middle = false) => {
     const en = engine.current!
-    const [cx, cy] = en.center()
+    const [cx, cy] = middle ? [page().w / 2, page().h / 2] : en.center()
     const id = uid()
     en.add({ t: 'imagen', id, src, cx, cy, w, h, r: 0 })
     setPrefs({ tool: 'lazo' })
@@ -862,7 +1016,7 @@ export function Editor({ notebook, start, onClose, onHelp }: { notebook: Noteboo
     setBare(on)
     if (on) toast('Solo la hoja. La flechita de abajo trae todo de vuelta.')
   }
-  useLayoutEffect(() => engine.current?.setBare(bare, bare ? BAR : -BAR), [bare])
+  useLayoutEffect(() => engine.current?.setBare(bare, bare ? barH : -barH), [bare])
   useEffect(() => {
     if (!paging) return
     const away = (e: PointerEvent) => !(e.target as HTMLElement).closest('.pager, .veil') && setPaging(false)
@@ -885,10 +1039,10 @@ export function Editor({ notebook, start, onClose, onHelp }: { notebook: Noteboo
   const calco = p ? calcoOf(layersOf(p), p.els) : null
   const known = new Set((nb.current.recordings ?? []).map((r) => r.id))
   const heard = picked.find((e) => e.rec && known.has(e.rec))
-  const barW = (7 + (heard && !isRecording ? 1 : 0) + (picked.some(isWriting) ? 2 : 0)) * 44 + (draft ? 180 : 0)
+  const barW = ((art ? 6 : 7) + (film ? 3 : 0) + (heard && !isRecording ? 1 : 0) + (!art && picked.some(isWriting) ? 2 : 0)) * 44 + (draft ? 180 : 0)
 
   return (
-    <div class={`editor ${bare ? 'bare' : ''}`} style={coverVars(notebook.color)}>
+    <div class={`editor ${bare ? 'bare' : ''} ${film ? 'filming' : ''}`} style={{ ...coverVars(notebook.color), '--strip': `${stripH}px` }}>
       <header class="bar">
         <div class="group">
           <Btn icon="atras" label="Volver a los cuadernos" onClick={() => (history.state?.trazo ? history.back() : void leave())} />
@@ -899,15 +1053,15 @@ export function Editor({ notebook, start, onClose, onHelp }: { notebook: Noteboo
           <Btn icon="rehacer" label="Rehacer" disabled={!hist.r} onClick={() => en().redo()} />
         </div>
         <div class="group end">
-          <Btn icon="letra" label="Letra a texto" class={reading ? 'reading' : ''} on={prefs.toText} onClick={toggleToText} />
+          {!art && <Btn icon="letra" label="Letra a texto" class={reading ? 'reading' : ''} on={prefs.toText} onClick={toggleToText} />}
           {isRecording
             ? <button type="button" class="btn live-pill" aria-label="Grabando. Ver audio" onClick={() => setSide('audio')}><i />{clock(recorder.current!.ms)}</button>
-            : <Btn icon="micro" label="Audio" class="wide-only" on={side === 'audio'} onClick={() => setSide(side === 'audio' ? null : 'audio')} />}
-          <Btn icon="paleta" label="Dibujar" class="draw-btn" text on={!!guide || !!calco} onClick={() => { closeText(); setPanel('dibujar') }} />
+            : !art && <Btn icon="micro" label="Audio" class="wide-only" on={side === 'audio'} onClick={() => setSide(side === 'audio' ? null : 'audio')} />}
+          {art && <Btn icon="paleta" label="Ideas para dibujar" class="draw-btn" text on={!!guide || !!calco} onClick={() => { closeText(); setPanel('dibujar') }} />}
           <Btn icon="imagen" label="Agregar imagen" onClick={addPhoto} />
           <Btn icon="capas" label="Capas" class="wide-only" on={side === 'capas'} onClick={() => setSide(side === 'capas' ? null : 'capas')} />
-          <Btn icon="tarjetas" label="Estudio" class="wide-only" on={side === 'estudio'} onClick={() => setSide(side === 'estudio' ? null : 'estudio')} />
-          <Btn icon="compartir" label="Exportar" onClick={() => setPanel('exportar')} />
+          {!art && <Btn icon="tarjetas" label="Estudio" class="wide-only" on={side === 'estudio'} onClick={() => setSide(side === 'estudio' ? null : 'estudio')} />}
+          <Btn icon="compartir" label="Exportar" onClick={() => { closeText(); setPanel('exportar') }} />
           <div class="anchor">
             <Btn icon="puntos" label="Más opciones" onClick={() => setMenu(true)} />
             {menu && (
@@ -915,11 +1069,24 @@ export function Editor({ notebook, start, onClose, onHelp }: { notebook: Noteboo
                 { icon: 'ayuda', label: 'Cómo se usa Trazo', run: () => { closeText(); onHelp() } },
                 { icon: 'papel', label: 'Cambiar papel', run: changePaper },
                 { icon: 'capas', label: 'Capas', run: () => setSide('capas') },
-                { icon: 'tarjetas', label: 'Estudio', run: () => setSide('estudio') },
-                { icon: 'micro', label: 'Audio', run: () => setSide('audio') },
+                ...(art ? [] : [
+                  { icon: 'tarjetas', label: 'Estudio', run: () => setSide('estudio') },
+                  { icon: 'micro', label: 'Audio', run: () => setSide('audio') },
+                  { icon: 'derecho', label: guide ? 'Quitar la regla' : 'Regla', run: () => (guide ? setGuide(null) : ruler()) },
+                ]),
+                ...(film ? [
+                  { icon: 'varita', label: 'Traer un personaje', run: () => setPanel('personajes') },
+                  { icon: 'ojo', label: ghost ? 'Cuadro anterior: se ve' : 'Cuadro anterior: escondido', run: () => { setGhost(!ghost); void showUnder(!ghost) } },
+                  { icon: 'tocar', label: `Velocidad: ${Object.entries(FPS).find(([, n]) => n === fps)?.[0].toLowerCase() ?? fps}`, run: () => { const l = Object.values(FPS) as number[]; setFps(l[(l.indexOf(fps) + 1) % l.length]) } },
+                  { icon: 'paginas', label: 'Ordenar los cuadros', run: () => { closeText(); void flush(); setPanel('paginas') } },
+                  ...(index.current ? [{ icon: 'basura', label: 'Borrar este cuadro', run: () => void removePage(index.current) }] : []),
+                  { icon: 'pelicula', label: 'Hacer video', run: () => { closeText(); setPanel('video') } },
+                ] : []),
                 { icon: 'sticker', label: 'Stickers', run: () => setPanel('stickers') },
-                { icon: 'pdf', label: 'Agregar un PDF', run: addPdf },
-                { icon: 'letra', label: 'Ajustes de letra a texto', run: () => setPanel('letra') },
+                ...(art ? [] : [
+                  { icon: 'pdf', label: 'Agregar un PDF', run: addPdf },
+                  { icon: 'letra', label: 'Ajustes de letra a texto', run: () => setPanel('letra') },
+                ]),
                 { icon: 'pantalla', label: 'Pantalla completa', run: fullscreen },
                 { icon: 'elipse', label: p?.inf ? 'Ver todo el dibujo' : 'Ver página completa', run: () => en().fit(true) },
                 {
@@ -941,6 +1108,14 @@ export function Editor({ notebook, start, onClose, onHelp }: { notebook: Noteboo
 
       <Weave c={coverColor} />
       <div class={`stage tool-${prefs.tool}`} ref={host} />
+      {film && ready && !bare && (
+        <AnimBar
+          pages={pages.current} index={index.current} playing={playing} onPlay={togglePlay}
+          onGo={(i) => { setPlaying(false); goTo(i) }} onAdd={() => { setPlaying(false); void addCel() }} onCopy={() => { setPlaying(false); void addCel(true) }}
+          onRemove={() => { setPlaying(false); void removePage(index.current) }} onMagic={() => { setPlaying(false); magic() }} onVideo={() => { closeText(); setPlaying(false); setPanel('video') }}
+        />
+      )}
+      {playing && <div class="cinema" ref={cinema} role="button" aria-label="Parar la animación" onPointerDown={() => setPlaying(false)} />}
 
       {text && v && p && (
         <TextBox key={text.id} t={text} view={v} dark={PAPERS[p.paper].dark} onPatch={patchText} onFont={(font) => { setPrefs({ font }); patchText({ font }) }} onDone={closeText} />
@@ -965,14 +1140,15 @@ export function Editor({ notebook, start, onClose, onHelp }: { notebook: Noteboo
       )}
 
       {sel && !text && !moving.current && (
-        <div class="sel-bar" style={{ left: `clamp(8px, ${(sel.rect.x0 + sel.rect.x1) / 2}px - ${barW / 2}px, calc(100% - ${barW + 8}px))`, top: `${Math.max(bare ? 8 : 64, sel.rect.y0 - 58 + (bare ? 0 : BAR))}px` }}>
-          <Btn icon="tarjetas" label={!draft ? 'Hacer tarjeta' : filled(draft.q) ? 'Usar como respuesta' : 'Usar como pregunta'} class={draft ? 'solid' : ''} text={!!draft} onClick={cardFromSelection} />
+        <div class="sel-bar" style={{ left: `clamp(8px, ${(sel.rect.x0 + sel.rect.x1) / 2}px - ${barW / 2}px, calc(100% - ${barW + 8}px))`, top: `${Math.max(bare ? 8 : barH + 8, sel.rect.y0 - 58 + (bare ? 0 : barH))}px` }}>
+          {film && index.current > 0 && <button type="button" class="btn magic" onClick={() => setPanel('movimiento')}><Icon n="varita" /><span>Dar vida</span></button>}
+          {!art && <Btn icon="tarjetas" label={!draft ? 'Hacer tarjeta' : filled(draft.q) ? 'Usar como respuesta' : 'Usar como pregunta'} class={draft ? 'solid' : ''} text={!!draft} onClick={cardFromSelection} />}
           <Btn icon="duplicar" label="Duplicar" onClick={() => en().duplicateSelection()} />
           {heard && !isRecording && (
             <Btn icon="tocar" fill label="Escuchar desde aquí" onClick={() => { setSide('audio'); void listen(heard.rec!, Math.max(0, heard.at! - 3000)) }} />
           )}
-          {picked.some(isWriting) && <Btn icon="derecho" label="Enderezar letra" onClick={() => en().updateSelection(straighten(en().selection().filter(isWriting)))} />}
-          {picked.some(isWriting) && (
+          {!art && picked.some(isWriting) && <Btn icon="derecho" label="Enderezar letra" onClick={() => en().updateSelection(straighten(en().selection().filter(isWriting)))} />}
+          {!art && picked.some(isWriting) && (
             <Btn icon="letra" label="Convertir en texto" class={reading ? 'reading' : ''} onClick={() => convert(en().selection().filter(isWriting), false)} />
           )}
           <label class="btn" title="Cambiar color"><i class="rainbow" /><input id="sel-color" type="color" aria-label="Cambiar color" onChange={(e) => en().recolorSelection(e.currentTarget.value)} /></label>
@@ -998,7 +1174,7 @@ export function Editor({ notebook, start, onClose, onHelp }: { notebook: Noteboo
             />}</div>
       )}
 
-      {ready && !bare && (paging
+      {ready && !bare && !film && (paging
         ? (
           <div class={`pager ${drawing ? 'quiet' : ''}`}>
             <Btn icon="atras" label="Página anterior" disabled={index.current === 0} onClick={prev} />
@@ -1028,16 +1204,19 @@ export function Editor({ notebook, start, onClose, onHelp }: { notebook: Noteboo
 
       {panel === 'dibujar' && (
         <DrawSheet
-          title="Dibujar" tools={['colorear', 'calcar', 'simetria', 'balde', 'regla', 'perspectiva', 'video', 'stickers']}
+          title="Dibujar" tools={film ? ['calcar', 'simetria', 'balde', 'regla', 'perspectiva', 'stickers'] : ['colorear', 'calcar', 'simetria', 'balde', 'regla', 'perspectiva', 'video', 'stickers']}
           on={guide?.k} onPick={drawWith} onClose={() => setPanel(null)}
         />
       )}
       {panel === 'laminas' && <LaminaSheet onPick={(id) => void colorLamina(id)} onPhoto={(f) => void colorPhoto(f)} onClose={() => setPanel(null)} />}
-      {panel === 'video' && p && <VideoSheet notebook={nb.current} page={p} onClose={() => setPanel(null)} />}
+      {panel === 'movimiento' && <MotionSheet onPick={giveLife} onClose={() => setPanel(null)} />}
+      {panel === 'personajes' && <CastSheet title="Escoge un personaje" onPick={(k) => k && addCharacter(k)} onClose={() => setPanel(null)} />}
+      {panel === 'video' && film && <AnimSheet notebook={nb.current} pages={pages.current} fps={fps} onFps={setFps} onClose={() => setPanel(null)} />}
+      {panel === 'video' && p && !film && <VideoSheet notebook={nb.current} page={p} onClose={() => setPanel(null)} />}
       {panel === 'stickers' && (
         <Sheet title="Stickers" onClose={() => setPanel(null)}>
           <div class="stickers">
-            {Object.entries(STICKERS).map(([k, s]) => (
+            {Object.entries(STICKERS).filter(([, s]) => !s.second).map(([k, s]) => (
               <button type="button" key={k} aria-label={s.name} title={s.name} onClick={() => { setPanel(null); insert('st:' + k, s.w, s.h) }}><img src={stickerUrl(k)} alt="" /></button>
             ))}
           </div>
@@ -1047,9 +1226,9 @@ export function Editor({ notebook, start, onClose, onHelp }: { notebook: Noteboo
       {panel === 'papel' && p && (
         <Sheet title="Papel de esta página" onClose={() => setPanel(null)} wide>
           <PaperPicker only={p.inf ? ENDLESS : undefined} template={p.template} paper={p.paper} w={p.w} h={p.h} onChange={(template, paper) => {
-            const np = { ...page(), template, paper }
-            setPage(np)
-            en().setPaper(np)
+            // Todos los cuadros de una animación van en el mismo papel.
+            for (const x of film ? pages.current : [page()]) setPage({ ...x, template, paper })
+            en().setPaper(page())
             rerender()
           }} />
           <footer><button type="button" class="primary" onClick={() => setPanel(null)}>Listo</button></footer>
@@ -1059,32 +1238,39 @@ export function Editor({ notebook, start, onClose, onHelp }: { notebook: Noteboo
         <Sheet title="Exportar" onClose={() => setPanel(null)}>
           <div class="export">
             <section>
-              <h3>Esta página</h3><p>Imagen PNG en alta calidad.</p>
+              <h3>{film ? 'Este cuadro' : 'Esta página'}</h3><p>Imagen PNG en alta calidad.</p>
               <div class="two"><button type="button" class="secondary" onClick={() => exportAs('png', true)}>Compartir</button><button type="button" class="primary" onClick={() => exportAs('png', false)}>Descargar</button></div>
             </section>
-            <section>
-              <h3>Todo el cuaderno</h3><p>PDF con {total} {total === 1 ? 'página' : 'páginas'}.</p>
-              <div class="two"><button type="button" class="secondary" onClick={() => exportAs('pdf', true)}>Compartir</button><button type="button" class="primary" onClick={() => exportAs('pdf', false)}>Descargar</button></div>
-            </section>
+            {film ? (
+              <section>
+                <h3>La animación</h3><p>Video para compartir por WhatsApp o donde quieras.</p>
+                <button type="button" class="primary" onClick={() => setPanel('video')}>Hacer video</button>
+              </section>
+            ) : (
+              <section>
+                <h3>{art ? 'Todo el dibujo' : 'Todo el cuaderno'}</h3><p>PDF con {total} {total === 1 ? 'página' : 'páginas'}.</p>
+                <div class="two"><button type="button" class="secondary" onClick={() => exportAs('pdf', true)}>Compartir</button><button type="button" class="primary" onClick={() => exportAs('pdf', false)}>Descargar</button></div>
+              </section>
+            )}
           </div>
         </Sheet>
       )}
       {panel === 'paginas' && (
-        <Sheet title="Páginas" onClose={() => setPanel(null)} wide>
+        <Sheet title={film ? 'Cuadros' : 'Páginas'} onClose={() => setPanel(null)} wide>
           <ol class="pages">
             {pages.current.map((pg, i) => (
               <li key={pg.id} class={i === index.current ? 'on' : ''}>
-                <button type="button" class="thumb" aria-label={`Ir a la página ${i + 1}`} onClick={() => { setPanel(null); goTo(i, i - index.current) }}><PageThumb page={pg} /></button>
+                <button type="button" class="thumb" aria-label={`Ir a la página ${i + 1}`} onClick={() => { setPanel(null); goTo(i, film ? 0 : i - index.current) }}><PageThumb page={pg} /></button>
                 <div>
-                  <Btn icon="atras" label="Mover antes" disabled={i === 0} onClick={() => movePage(i, -1)} />
-                  <span>{i + 1}</span>
-                  <Btn icon="adelante" label="Mover después" disabled={i === total - 1} onClick={() => movePage(i, 1)} />
-                  <Btn icon="duplicar" label="Duplicar página" onClick={() => addPage(i + 1, pg)} />
-                  <Btn icon="basura" label="Eliminar página" onClick={() => removePage(i)} />
+                  <Btn icon="atras" label="Mover antes" disabled={i <= (film ? 1 : 0)} onClick={() => movePage(i, -1)} />
+                  <span>{film ? i || 'Fondo' : i + 1}</span>
+                  <Btn icon="adelante" label="Mover después" disabled={i === total - 1 || (film && !i)} onClick={() => movePage(i, 1)} />
+                  <Btn icon="duplicar" label="Duplicar página" disabled={film && !i} onClick={() => addPage(i + 1, pg)} />
+                  <Btn icon="basura" label="Eliminar página" disabled={film && !i} onClick={() => removePage(i)} />
                 </div>
               </li>
             ))}
-            <li><button type="button" class="thumb new" onClick={() => { setPanel(null); void addPage(total) }}>Agregar página</button></li>
+            <li><button type="button" class="thumb new" onClick={() => { setPanel(null); void addPage(total, undefined, film ? 0 : 1) }}>{film ? 'Agregar cuadro' : 'Agregar página'}</button></li>
           </ol>
         </Sheet>
       )}
@@ -1096,39 +1282,6 @@ export function Editor({ notebook, start, onClose, onHelp }: { notebook: Noteboo
 }
 
 const isWriting = (e: El): e is Stroke => e.t === 'trazo' && WRITING.includes(e.tool)
-
-function PageThumb({ page }: { page: Page }) {
-  const ref = useRef<HTMLDivElement>(null)
-  const area = pageArea(page)
-  const w = area.x1 - area.x0
-  const h = area.y1 - area.y0
-  useEffect(() => {
-    const el = ref.current!
-    let seen = false
-    const draw = () => seen && el.replaceChildren(pageToCanvas(page, 260 / Math.max(w, h)))
-    // Solo se dibujan las que se ven: un cuaderno puede tener cientos.
-    const io = new IntersectionObserver((es) => {
-      if (es.some((e) => e.isIntersecting) && !seen) {
-        seen = true
-        draw()
-      }
-    })
-    io.observe(el)
-    const own = imagesOf(page)
-    // Una vez por imagen: al dibujar otras miniaturas esta puede salir de memoria.
-    const off = onImage((src) => {
-      const i = own.indexOf(src)
-      if (i < 0) return
-      own.splice(i, 1)
-      draw()
-    })
-    return () => {
-      io.disconnect()
-      off()
-    }
-  }, [page])
-  return <div ref={ref} style={{ aspectRatio: `${w} / ${h}` }} />
-}
 
 function TextBox(p: { t: TextEl; view: Engine['view']; dark: boolean; onPatch(t: Partial<TextEl>): void; onFont(f: TextFont): void; onDone(): void }) {
   const { t, view } = p

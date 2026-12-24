@@ -80,7 +80,7 @@ export function Toasts() {
   return (
     <div class="toasts" role="status">
       {t && (
-        <div class="toast" key={t.key}>
+        <div class={`toast ${t.action ? '' : 'plain'}`} key={t.key}>
           {t.text}
           {t.action && <button type="button" onClick={() => { t.run?.(); set(null) }}>{t.action}</button>}
         </div>

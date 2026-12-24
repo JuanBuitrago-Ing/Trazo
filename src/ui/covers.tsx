@@ -141,7 +141,7 @@ function Pattern({ id, c }: { id: string; c: CoverColor }) {
 }
 
 /** Lomo tejido, como las pintas del sombrero vueltiao, en el color del cuaderno. */
-function Spine({ c }: { c: CoverColor }) {
+export function Spine({ c }: { c: CoverColor }) {
   return (
     <svg class="spine" viewBox="0 0 24 400" preserveAspectRatio="none" aria-hidden="true">
       <rect width="24" height="400" fill={c.base} />

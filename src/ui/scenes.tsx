@@ -1,6 +1,7 @@
 import type { ComponentChildren } from 'preact'
 import { Icon } from './icons'
 import { PLACES } from './lugares'
+import { stickerUrl } from '../lib/stickers'
 import { Instrument } from './tools'
 import type { Tool } from '../types'
 
@@ -9,8 +10,8 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
 const DUR = 4.2
 
 /** Anima un atributo en bucle: `v` son los valores y `t` sus momentos, de 0 a 1. */
-const A = ({ a, v, t }: { a: string; v: (string | number)[]; t: number[] }) =>
-  calm ? null : <animate attributeName={a} values={v.join(';')} keyTimes={t.join(';')} dur={`${DUR}s`} repeatCount="indefinite" />
+const A = ({ a, v, t, jump }: { a: string; v: (string | number)[]; t: number[]; jump?: boolean }) =>
+  calm ? null : <animate calcMode={jump ? 'discrete' : 'linear'} attributeName={a} values={v.join(';')} keyTimes={t.join(';')} dur={`${DUR}s`} repeatCount="indefinite" />
 const Move = ({ k = 'translate', v, t }: { k?: 'translate' | 'rotate' | 'scale'; v: string[]; t: number[] }) =>
   calm ? null : (
     <animateTransform
@@ -89,7 +90,40 @@ const Flower = ({ paint }: { paint?: (i: number) => ComponentChildren }) => (
   </g>
 )
 
+/** Un personaje en dos dibujos, que se turnan como si aleteara. */
+const Bug = ({ n }: { n: string }) => (
+  <g>
+    <image href={stickerUrl(n)} x="-46" y="-40" width="92" height="81" />
+    {!calm && <image href={stickerUrl(`${n}~`)} x="-46" y="-40" width="92" height="81" opacity="0"><animate attributeName="opacity" values="0;1;0" keyTimes="0;.5;1" calcMode="discrete" dur=".36s" repeatCount="indefinite" /></image>}
+  </g>
+)
+
 export const SCENES = {
+  secciones: () => (
+    <>
+      <rect x="38" y="16" width="244" height="46" rx="16" fill="#fff" />
+      <g><rect x="43" y="21" width="115" height="36" rx="12" fill="#2f55d4"><A a="fill" v={['#2f55d4', '#2f55d4', '#cc3a30', '#cc3a30', '#2f55d4']} t={[0, 0.4, 0.48, 0.92, 1]} /></rect><Move v={['0 0', '0 0', '119 0', '119 0', '0 0']} t={[0, 0.4, 0.48, 0.92, 1]} /></g>
+      <text x="100" y="45" text-anchor="middle" font-size="16" font-weight="700" fill="#fff">Notas<A a="fill" v={['#ffffff', '#ffffff', '#56607a', '#56607a', '#ffffff']} t={[0, 0.4, 0.48, 0.92, 1]} /></text>
+      <text x="219" y="45" text-anchor="middle" font-size="16" font-weight="700" fill="#56607a">Dibujo<A a="fill" v={['#56607a', '#56607a', '#ffffff', '#ffffff', '#56607a']} t={[0, 0.4, 0.48, 0.92, 1]} /></text>
+      <g>{['guatape', 'cocora', 'nuqui'].map((p, i) => <g key={p} transform={`translate(${50 + i * 80} 80)`}><image href={PLACES[p].art} width="62" height="83" preserveAspectRatio="xMidYMid slice" /><rect width="6" height="83" fill={TONES[i * 2]} /><path d="M3 0V83" stroke="#fff" stroke-width="2.500" stroke-dasharray="4 4" /></g>)}<A a="opacity" v={[1, 1, 0, 0, 1]} t={[0, 0.4, 0.48, 0.92, 1]} /></g>
+      <g opacity="0">{TONES.slice(0, 3).map((c, i) => <g key={c} transform={`translate(${50 + i * 80} 80)`}><rect width="62" height="83" rx="4" fill={c} /><rect x="11" y="12" width="44" height="46" fill="#fff" />{i === 0 ? <g transform="translate(33 35) scale(.38)">{TONES.map((d, k) => <path key={d} d={PETAL} transform={`rotate(${k * 60})`} fill={d} />)}</g> : i === 1 ? <path d="M15 52L27 30L35 40L44 24L52 52Z" fill="#1d9f73" /> : <image href={stickerUrl('ave-guacamaya')} x="11" y="16" width="44" height="39" />}</g>)}<A a="opacity" v={[0, 0, 1, 1, 0]} t={[0, 0.4, 0.48, 0.92, 1]} /></g>
+      <Finger at={['219 46', '219 46']} t={[0, 1]} press={[0.36, 0.42]} />
+    </>
+  ),
+  cuadros: () => (
+    <>
+      <Page x={84} y={12} w={152} h={112}>{[0, 1, 2, 3].map((i) => (
+        <g key={i} opacity={i ? 0 : 1}><circle cx={110 + i * 33} cy={[96, 52, 52, 96][i]} r="14" fill="#e8372e" /><A a="opacity" v={[0, 1, 2, 3, 4].map((k) => [1, 0.22, 0, 0][(k - i + 4) % 4])} t={[0, 0.25, 0.5, 0.75, 1]} jump /></g>
+      ))}</Page>
+      {[0, 1, 2, 3].map((i) => <g key={i} transform={`translate(${28 + i * 68} 142)`}><rect width="60" height="42" rx="6" fill="#fff" stroke="#d3dbeb" stroke-width="2" /><circle cx={12 + i * 12} cy={[31, 14, 14, 31][i]} r="6" fill="#e8372e" /><rect width="60" height="42" rx="6" fill="none" stroke="#2f55d4" stroke-width="4" opacity={i ? 0 : 1}><A a="opacity" v={[0, 1, 2, 3, 4].map((k) => (k % 4 === i ? 1 : 0))} t={[0, 0.25, 0.5, 0.75, 1]} jump /></rect></g>)}
+    </>
+  ),
+  vida: () => (
+    <>
+      <Page x={34} w={252}><path d="M70 140C100 40 150 170 190 90S240 60 256 56" fill="none" stroke="#2f55d4" stroke-width="3" stroke-dasharray="2 8" stroke-linecap="round" /></Page>
+      <g transform={calm ? 'translate(190 90)' : undefined}><Bug n="ave-colibri" />{!calm && <animateMotion {...{ path: 'M70 140C100 40 150 170 190 90S240 60 256 56' }} dur={`${DUR}s`} repeatCount="indefinite" calcMode="linear" />}</g>
+    </>
+  ),
   escribe: () => <Page><Draw d={WORD} tool="pluma" /></Page>,
   deshacer: () => (
     <>

@@ -173,6 +173,8 @@ export interface DrawOptions {
   scale: number
   layers?: Layer[]
   paper?: boolean
+  /** Se dibuja entre el papel y las capas. */
+  under?: () => void
   skip?: Set<string>
   images?: Images
   /** Lo que aún no se había escrito en ese momento de la grabación se ve tenue. */
@@ -192,6 +194,7 @@ export function drawPage(ctx: CanvasRenderingContext2D, page: Page, els: El[], o
       if (img) ctx.drawImage(img, 0, 0, page.w, page.h)
     }
   }
+  o.under?.()
   const dark = PAPERS[page.paper].dark
   const clip = (c: CanvasRenderingContext2D) => {
     if (page.inf) return

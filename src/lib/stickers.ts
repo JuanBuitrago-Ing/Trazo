@@ -1,3 +1,5 @@
+import { PERSONAJES } from './personajes'
+
 /** Recorta la figura con un borde blanco, como una calcomanía. */
 const rim = (body: string) =>
   body
@@ -27,7 +29,8 @@ const tape = (a: string, b: string, kind: 'rayas' | 'puntos' | 'cuadros') => {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 44" width="960" height="176"><clipPath id="c"><path d="${edge}Z"/></clipPath><g clip-path="url(#c)" opacity=".9"><path d="M0 0H240V44H0Z" fill="${a}"/>${deco}</g></svg>`
 }
 
-export interface Sticker { name: string; svg: string; w: number; h: number }
+/** `alt` es el otro dibujo del mismo personaje; `second` no se ofrece en la lista. */
+export interface Sticker { name: string; svg: string; w: number; h: number; alt?: string; second?: true }
 const s = (name: string, svg: string, w = 150, h = 150): Sticker => ({ name, svg, w, h })
 
 const petal = [0, 72, 144, 216, 288]
@@ -57,5 +60,7 @@ export const STICKERS: Record<string, Sticker> = {
   bandera: s('Meta', cut('<path d="M30 106V16" fill="none" stroke="#5b6b8c" stroke-width="8" stroke-linecap="round"/><path d="M34 18C52 8 66 30 94 18V60C66 72 52 50 34 60Z" fill="#ef4056"/>')),
   flecha: s('Flecha', cut('<path d="M18 86C28 40 62 30 94 46M72 24L98 47L68 64" fill="none" stroke="#2f55d4" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>')),
 }
+
+Object.assign(STICKERS, PERSONAJES)
 
 export const stickerUrl = (key: string) => 'data:image/svg+xml,' + encodeURIComponent(STICKERS[key].svg)
