@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { Band, Bird, type Ave } from './Hero'
 import { Icon } from './icons'
 import { Scene, type SceneId } from './scenes'
@@ -11,10 +11,12 @@ interface Topic { id: string; name: string; hint: string; ave: Ave; tone: string
 const TOPICS: Topic[] = [
   {
     id: 'basico', name: 'Lo básico', hint: 'Los gestos que más vas a usar', ave: 'colibri', tone: 'sol', steps: [
+      { id: 'secciones', title: 'Notas y Dibujo van aparte', text: 'Cada sección tiene sus botones y sus cuadernos. Cambia de una a otra con las pestañas del inicio.' },
       { id: 'escribe', title: 'Escribe con el lápiz o con el dedo', text: 'Apenas usas el lápiz, el dedo deja de rayar y pasa a mover la hoja. Así apoyas la mano tranquilo.' },
       { id: 'deshacer', title: 'Dos dedos: deshacer', text: 'Toca la hoja con dos dedos a la vez y se quita lo último que hiciste. Con tres dedos, vuelve.', practice: 'dos toques' },
       { id: 'pasar', title: 'Desliza dos dedos: pasar la hoja', text: 'Hacia la izquierda avanzas y hacia la derecha vuelves. También puedes tocar la flechita de la esquina.', practice: 'deslizar' },
       { id: 'acercar', title: 'Separa dos dedos: acercar', text: 'Sepáralos para ver de cerca y júntalos para alejar.', practice: 'separar' },
+      { id: 'candado', title: 'El candado deja la hoja quieta', text: 'Tócalo arriba, al lado de deshacer. La hoja no se mueve ni cambia de tamaño aunque apoyes la mano. Otro toque y la sueltas.' },
       { id: 'figuras', title: 'Figuras perfectas', text: 'Dibuja un círculo, un cuadro, un triángulo o una línea y espera un momento sin levantar el lápiz. La figura se arregla sola.' },
       { id: 'solo', title: 'Solo la hoja', text: 'La flechita hacia abajo de la barra de lápices esconde todo. La pestañita de abajo lo trae de vuelta.' },
     ],
@@ -27,18 +29,34 @@ const TOPICS: Topic[] = [
       { id: 'texto', title: 'Tu letra se vuelve texto', text: 'Enciende Letra a texto en la barra de arriba. La primera vez te pide las claves de MyScript, y necesita internet.' },
       { id: 'audio', title: 'Graba la clase mientras escribes', text: 'Toca el micrófono. Al escuchar la grabación ves qué anotabas en cada momento.' },
       { id: 'pdf', title: 'Abre un PDF y escribe encima', text: 'Desde Abrir PDF en el inicio. Para sumarlo a un cuaderno, usa los tres puntos y Agregar un PDF.' },
-      { id: 'fotos', title: 'Fotos y stickers', text: 'Las fotos se agregan con el botón de imagen. Los stickers están en Dibujar y en los tres puntos.' },
+      { id: 'fotos', title: 'Fotos y stickers', text: 'Las fotos se agregan con el botón de imagen. Los stickers están en los tres puntos.' },
     ],
   },
   {
     id: 'dibujo', name: 'Dibujar', hint: 'Colorear, calcar, mandalas y más', ave: 'guacamaya', tone: 'rojo', steps: [
-      { id: 'colorear', title: 'Colorea dibujos de Colombia', text: 'Toca Dibujar y luego Colorear. Escoge un dibujo o usa una foto tuya, y toca cada espacio para pintarlo.' },
+      { id: 'colorear', title: 'Colorea dibujos de Colombia', text: 'En Dibujo, toca Colorear. Hay láminas sencillas y con detalle, o usa una foto tuya, y toca para pintar. Los espacios chiquitos se pintan juntos; si te acercas, uno por uno.' },
+      { id: 'corregir', title: 'Corrige lo que dibujas', text: 'Prende el botón del círculo con estrellitas. Tus círculos quedan redondos, las estrellas parejas y las líneas sin temblor. Si no te gusta un arreglo, deshaz una vez.' },
+      { id: 'colores', title: 'Todos los colores', text: 'Toca el círculo arcoíris para ver más de 150 tonos, con pieles y neón. El más te deja crear el tuyo, y los que usas quedan guardados.' },
       { id: 'balde', title: 'El balde y el gotero', text: 'El balde llena un espacio cerrado con un toque. El gotero copia cualquier color de tu dibujo.' },
-      { id: 'calcar', title: 'Calca una foto', text: 'En Dibujar, escoge Calcar una foto. Queda clarita debajo para repasarla, y al final se quita.' },
-      { id: 'mandala', title: 'Mandalas y espejo', text: 'Dibujas un lado y el resto sale solo. Puedes escoger cuántas puntas quieres.' },
-      { id: 'regla', title: 'Regla y perspectiva', text: 'Apoya el lápiz en la regla y la línea sale recta. La perspectiva te guía para hacer calles, cuartos y cajas.' },
+      { id: 'calcar', title: 'Calca una foto', text: 'En Dibujo, toca Calcar y escoge la foto. Queda clarita debajo para repasarla, y al final se quita.' },
+      { id: 'mandala', title: 'Mandalas y espejo', text: 'En Dibujo, toca Mandala. Dibujas un lado y el resto sale solo. Puedes escoger cuántas puntas quieres.' },
+      { id: 'regla', title: 'Regla y perspectiva', text: 'Están en Ideas para dibujar, el botón de la paleta. Apoya el lápiz en la regla y la línea sale recta. La perspectiva te guía para hacer calles y cajas.' },
       { id: 'capas', title: 'Dibuja por capas', text: 'Como hojas transparentes, una sobre otra. Borras o pintas en una sin dañar las demás.' },
-      { id: 'video', title: 'Mira tu dibujo hacerse solo', text: 'En Dibujar, escoge Video de tu dibujo. Lo ves trazo por trazo y lo puedes compartir.' },
+      { id: 'video', title: 'Mira tu dibujo hacerse solo', text: 'En Ideas para dibujar, escoge Video de tu dibujo. Lo ves trazo por trazo y lo puedes compartir.' },
+    ],
+  },
+  {
+    id: 'animar', name: 'Animar', hint: 'Dale vida a tus dibujos', ave: 'corocora', tone: 'cielo', steps: [
+      { id: 'animar', title: 'Empieza una animación', text: 'En Dibujo, toca Animar. Escoge un personaje listo, como la chiva o el colibrí, o empieza con tu propio dibujo.' },
+      { id: 'vida', title: 'Dale vida', text: 'Dibuja o pega una imagen y toca Dar vida. Escoge si salta, gira, palpita o flota, y decide si queda en un solo cuadro o en varios. Con el lazo mueves solo una parte.' },
+      { id: 'lineas', title: 'Líneas que se mueven', text: 'En Dar vida, prueba Líneas vivas, Ondear o Zigzag. El dibujo se queda en su puesto, pero sus líneas no paran. Se suman a cualquier otro movimiento.' },
+      { id: 'camino', title: 'Dibújale el camino', text: 'En Dar vida, escoge Seguir un camino y traza por dónde va a pasar.' },
+      { id: 'cuadros', title: 'Anima cuadro por cuadro', text: 'Dibuja, toca el más y haz el dibujo un poquito más adelante. El cuadro anterior se ve clarito para guiarte.' },
+      { id: 'tiempo', title: 'Cuánto dura cada cuadro', text: 'Toca otra vez el cuadro que estás viendo, o el reloj, y escoge los segundos. Puedes cambiar solo ese o todos a la vez.' },
+      { id: 'comprimir', title: 'Muchos cuadros en uno solo', text: 'En los tres puntos, toca Comprimir cuadros. Tus 15 cuadros se vuelven uno que se sigue moviendo solo.' },
+      { id: 'personajes', title: 'Tus propios personajes', text: 'Guárdalos en Mis personajes y úsalos en cualquier animación, las veces que quieras. Con el lápiz los corriges después.' },
+      { id: 'fondo', title: 'Un fondo para todos los cuadros', text: 'Toca Fondo, al comienzo de la tira, y dibuja ahí el paisaje. Si pones un personaje, se mueve durante toda la animación.' },
+      { id: 'pelicula', title: 'Mírala y guárdala en video', text: 'Con el botón rojo la ves moverse. En Hacer video escoges si va lenta, normal o rápida, y la descargas o la compartes.' },
     ],
   },
   {
@@ -49,7 +67,7 @@ const TOPICS: Topic[] = [
   },
   {
     id: 'orden', name: 'Organizar', hint: 'Portadas, páginas y copias', ave: 'tucan', tone: 'azul', steps: [
-      { id: 'portada', title: 'Cada cuaderno con su portada', text: 'Escoge un lugar de Colombia y el color del lomo. Lo cambias cuando quieras en los tres puntos del cuaderno, en Personalizar.' },
+      { id: 'portada', title: 'Cada cuaderno con su portada', text: 'En Notas escoges un lugar de Colombia y el color del lomo. Lo cambias cuando quieras en los tres puntos del cuaderno, en Personalizar.' },
       { id: 'paginas', title: 'Ordena tus páginas', text: 'Toca la flechita de la esquina y después el número. Ahí las mueves, las duplicas o las borras.' },
       { id: 'compartir', title: 'Comparte lo que haces', text: 'Con el botón de exportar mandas una página como imagen o el cuaderno entero en PDF.' },
       { id: 'copia', title: 'Guarda una copia', text: 'Tus cuadernos viven solo en este dispositivo. En el inicio, toca los tres puntos y Guardar copia de todo.' },
@@ -106,8 +124,9 @@ function Demo({ step }: { step: Step }) {
   )
 }
 
-export function Guide({ first, onClose }: { first: boolean; onClose(): void }) {
-  const [run, setRun] = useState<{ topics: Topic[]; i: number } | null>(null)
+/** Con `topic` se abre directo en ese tema, y al terminarlo se cierra. */
+export function Guide({ first, topic, onClose }: { first: boolean; topic?: string; onClose(): void }) {
+  const [run, setRun] = useState<{ topics: Topic[]; i: number } | null>(() => (topic ? { topics: TOPICS.filter((t) => t.id === topic), i: 0 } : null))
   const [seen, setSeen] = useState(() => load<Record<string, boolean>>('guia-temas', {}))
   const box = useRef<HTMLDivElement>(null)
   const steps = run?.topics.flatMap((t) => t.steps.map((s) => ({ s, t }))) ?? []
@@ -122,12 +141,12 @@ export function Guide({ first, onClose }: { first: boolean; onClose(): void }) {
       save('guia-temas', s)
     }
     if (next) setRun({ ...run, i: run.i + d })
-    else if (d > 0 && run.topics.length > 1) onClose()
+    else if (d > 0 && (topic || run.topics.length > 1)) onClose()
     else setRun(null)
   }
   const keys = useRef(go)
   keys.current = go
-  useEffect(() => {
+  useLayoutEffect(() => {
     const before = document.activeElement as HTMLElement | null
     box.current?.focus()
     const key = (e: KeyboardEvent) => {
@@ -176,7 +195,7 @@ export function Guide({ first, onClose }: { first: boolean; onClose(): void }) {
             {TOPICS.map((t) => (
               <li key={t.id}>
                 <button type="button" class={`topic ${t.tone}`} onClick={() => setRun({ topics: [t], i: 0 })}>
-                  <Bird n={t.ave} /><span><b>{t.name}</b><small>{t.hint}</small></span>{seen[t.id] && <span class="seen" role="img" aria-label="Ya lo viste"><Icon n="listo" /></span>}
+                  <Bird n={t.ave} /><span><b>{t.name}</b><small>{t.hint}</small></span>{seen[t.id] && <span class="seen" role="img" aria-label="Ya lo viste"><Icon n="listo" /></span>}{!first && !seen[t.id] && t.id === 'animar' && <em class="new">Nuevo</em>}
                 </button>
               </li>
             ))}

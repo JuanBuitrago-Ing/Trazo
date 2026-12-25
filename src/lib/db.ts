@@ -80,12 +80,20 @@ export async function destroyNotebook(n: Notebook) {
   const used = new Set<string>((n.recordings ?? []).map((r) => r.id))
   for (const p of await getPages(n)) for (const id of assetsOf(p)) used.add(id)
   for (const id of cardAssets(await getCards(n.id))) used.add(id)
+  if (n.piece) used.add(n.piece.src)
   await del('cards', n.id)
   await del('notebooks', n.id)
   await Promise.all(n.pages.map(deletePage))
+  await release([...used])
+}
+
+/** Borra los archivos que ya nadie usa. */
+export async function release(ids: string[]) {
+  const used = new Set(ids)
   if (!used.size) return
   for (const other of await listNotebooks()) {
     for (const r of other.recordings ?? []) used.delete(r.id)
+    if (other.piece) used.delete(other.piece.src)
     for (const p of await getPages(other)) for (const id of assetsOf(p)) used.delete(id)
     for (const id of cardAssets(await getCards(other.id))) used.delete(id)
   }

@@ -1,7 +1,8 @@
 import type { JSX } from 'preact'
+import { useState } from 'preact/hooks'
 import { LAMINAS } from './laminas'
 import { Icon } from './icons'
-import { pickFile, Sheet } from './shared'
+import { load, pickFile, save, Sheet } from './shared'
 
 export type DrawTool = 'blanco' | 'balde' | 'calcar' | 'colorear' | 'simetria' | 'regla' | 'perspectiva' | 'video' | 'stickers'
 
@@ -115,13 +116,22 @@ export function DrawSheet({ title, tools, on, onPick, onClose }: { title: string
 }
 
 export function LaminaSheet({ onPick, onPhoto, onClose }: { onPick(id: string): void; onPhoto(f: File): void; onClose(): void }) {
+  const [fine, setFine] = useState(() => load('laminas', { fine: false }).fine)
+  const pick = (on: boolean) => {
+    setFine(on)
+    save('laminas', { fine: on })
+  }
   return (
     <Sheet title="¿Qué quieres colorear?" onClose={onClose} wide>
+      <div class="seg" role="tablist" aria-label="Tipo de dibujo">
+        <button type="button" role="tab" aria-selected={!fine} onClick={() => pick(false)}>Sencillas</button>
+        <button type="button" role="tab" aria-selected={fine} onClick={() => pick(true)}>Con detalle</button>
+      </div>
       <div class="laminas">
         <button type="button" class="own" onClick={() => pickFile('image/*', onPhoto)}>
           <Icon n="imagen" /><b>Tu propia foto</b><span>La volvemos un dibujo para pintar</span>
         </button>
-        {LAMINAS.map((l) => (
+        {LAMINAS.filter((l) => l.fine === fine).map((l) => (
           <button type="button" key={l.id} onClick={() => onPick(l.id)}>
             <img src={l.art} alt="" loading="lazy" decoding="async" draggable={false} /><b>{l.name}</b>
           </button>

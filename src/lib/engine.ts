@@ -1,8 +1,10 @@
 import type { El, InkTool, Layer, Page, ShapeEl, ShapeKind, Stroke, TextEl, Tool } from '../types'
 import { isInk, uid } from '../types'
+import { hasReel, isReel, untilNext } from './clock'
 import { drawEl, drawPage } from './draw'
-import { inFill, outline, region, toPage as ringsToPage } from './fill'
+import { clear, inFill, outline, region, toPage as ringsToPage } from './fill'
 import { erase, hitTest, inLasso, recognize, round, transform, unionBounds, type Move, type Pt, type Rect } from './geometry'
+import { tidy } from './tidy'
 import { copies, copyEl, copyPoint, copyTransform, drawGuide, onRail, onRuler, railFor, RULER, rulerLength, settleAngle, type Copy, type Guide, type Rail } from './guides'
 import { getImage, imagesOf, onImage } from './images'
 import { frontLayer, layerId, layersOf } from './layers'
@@ -17,6 +19,8 @@ export interface ToolState {
   eraserWhole: boolean
   /** `auto`: el dedo dibuja hasta que aparece un lápiz. */
   finger: 'auto' | 'si' | 'no'
+  /** Corrige lo que se dibuja: figuras perfectas y líneas sin temblor. */
+  tidy: boolean
 }
 
 interface Snap { els: El[]; layers: Layer[] }
@@ -32,6 +36,8 @@ export interface EngineEvents {
   /** El balde no encontró un espacio cerrado. */
   openArea(): void
   /** Color escogido con el gotero. */
+  /** El balde pintó juntos varios espacios pequeños. */
+  together(): void
   picked(color: string): void
   /** Se movió una ayuda en la hoja. */
   guide(g: Guide): void
@@ -46,7 +52,8 @@ export interface EngineEvents {
   turnEnd(done: boolean): void
   drawing(active: boolean): void
   /** Se terminó un trazo a mano. */
-  stroke(s: Stroke): void
+  /** `snapped`: se volvió una figura perfecta. */
+  stroke(s: Stroke, snapped: boolean): void
 }
 
 interface View { s: number; x: number; y: number }
@@ -64,6 +71,8 @@ type Drag =
   | { k: 'text'; x: number; y: number; moved: boolean }
   | { k: 'pan'; x: number; y: number; x0: number; y0: number; t0: number }
 
+/** Radio en pantalla de un espacio que ya es incómodo de tocar. */
+const FINGER = 7
 const HOLD_MS = 520
 const HISTORY_MAX = 120
 const PAD = 14
@@ -131,6 +140,10 @@ function weave(h: number) {
   return { a, b, c }
 }
 
+/** Ancho de un contacto, en píxeles, desde el que se toma por la mano y no por un dedo. */
+const PALM = 58
+const CALM = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
+
 export class Engine {
   readonly base = document.createElement('canvas')
   readonly live = document.createElement('canvas')
@@ -182,14 +195,26 @@ export class Engine {
   private guide: Guide | null = null
   /** Tapa del cuaderno abierto. */
   binding: Binding | null = null
+  /** Ajusta siempre a la página completa, como pide una animación. */
+  whole = false
+  /** Dibujos fijos debajo de la hoja: el fondo de una animación y el cuadro anterior, tenue. */
+  private under: { c: HTMLCanvasElement; opacity: number }[] = []
   private stitch: { h: number; a: Path2D; b: Path2D; c: Path2D } | null = null
   private twist: { a: number; mx: number; my: number; g: Extract<Guide, { k: 'regla' }> } | null = null
   private picking = false
   private pickedColor = ''
   /** Franja inferior que tapa la bandeja de herramientas. */
   inset = 96
+  /** La hoja no se mueve, no cambia de tamaño ni se pasa con los dedos. */
+  locked = false
   /** Solo la hoja: sin barra de arriba ni bandeja. */
   private bare = false
+  /** Los personajes se mueven en la hoja mientras nadie dibuja. `rate` es la velocidad de la animación. */
+  rate = 1
+  private rest = false
+  private beat = 0
+  private time = 0
+  private born = performance.now()
 
   constructor(private host: HTMLElement, public state: ToolState, private on: EngineEvents) {
     host.append(this.base, this.live, this.top)
@@ -223,13 +248,15 @@ export class Engine {
     cancelAnimationFrame(this.raf)
     clearTimeout(this.hold)
     clearTimeout(this.settle)
+    clearTimeout(this.beat)
     this.stop.forEach((f) => f())
     this.base.remove()
     this.live.remove()
     this.top.remove()
   }
 
-  load(page: Page, hist: History) {
+  /** `keep`: conserva el acercamiento, para pasar de un cuadro a otro. */
+  load(page: Page, hist: History, keep = false) {
     this.abort()
     if (this.page?.inf) this.hist.view = this.view
     this.page = page
@@ -246,7 +273,21 @@ export class Engine {
     if (page.inf && hist.view) {
       this.view = { ...hist.view }
       this.redraw()
-    } else this.fit()
+    } else if (keep) this.redraw()
+    else this.fit()
+  }
+
+  setUnder(under: { c: HTMLCanvasElement; opacity: number }[]) {
+    this.under = under
+    this.redraw()
+  }
+
+  private paintUnder = () => {
+    for (const { c, opacity } of this.under) {
+      this.bctx.globalAlpha = opacity
+      this.bctx.drawImage(c, 0, 0, this.page.w, this.page.h)
+    }
+    this.bctx.globalAlpha = 1
   }
 
   /** Cambia el papel sin perder la vista ni la selección. */
@@ -304,6 +345,9 @@ export class Engine {
     this.on.guide(g)
   }
 
+  /** Se apaga mientras se dibuja el camino de una animación. */
+  straight = true
+
   private mirrors(): Copy[] {
     return this.guide?.k === 'simetria' ? copies(this.guide.n) : []
   }
@@ -348,7 +392,20 @@ export class Engine {
     const px = ctx.getImageData(0, 0, cv.width, cv.height).data
     // Un hueco que casi no se ve en pantalla cuenta como cerrado, sin importar el zoom.
     const gap = Math.max(4, Math.min(14, 7 / this.view.s))
-    const r = region(px, cv.width, cv.height, (x - area.x0) * k, (y - area.y0) * k, gap * k)
+    // En una lámina, lo que no alcanza a verse bien se pinta junto. Al acercarse, uno por uno.
+    const sheet = this.layers.some((l) => l.role === 'lineas')
+    let [sx, sy] = [(x - area.x0) * k, (y - area.y0) * k]
+    if (sheet) {
+      // Si el toque cae sobre una línea, se pinta el espacio más cercano.
+      ctx.setTransform(1, 0, 0, 1, 0, 0)
+      ctx.clearRect(0, 0, cv.width, cv.height)
+      ctx.setTransform(k, 0, 0, k, -area.x0 * k, -area.y0 * k)
+      drawPage(ctx, page, this.els, { view: area, scale: k, paper: false, layers: this.layers.filter((l) => l.role === 'lineas') })
+      const spot = clear(ctx.getImageData(0, 0, cv.width, cv.height).data, cv.width, cv.height, sx, sy, Math.max(6, (12 / this.view.s) * k))
+      if (!spot) return
+      ;[sx, sy] = spot
+    }
+    const r = region(px, cv.width, cv.height, sx, sy, gap * k, 2, sheet ? { r: (FINGER / this.view.s) * k, line: Math.ceil(5 * k) } : undefined)
     if (!r) return
     if (page.inf && r.edge) return this.on.openArea()
     const p = ringsToPage(outline(r.mask, cv.width, cv.height), k, area.x0, area.y0)
@@ -378,6 +435,7 @@ export class Engine {
     if (last >= 0) at = last + 1
     if (at < 0) at = rest.length
     this.commit([...rest.slice(0, at), ...all, ...rest.slice(at)])
+    if (r.count > 1) this.on.together()
   }
 
   /** Vuelve parte del contorno lo que la goma le quitó a cada mancha. */
@@ -514,7 +572,7 @@ export class Engine {
   }
 
   /** Página completa si cabe bien; si no, a todo el ancho y desde arriba. */
-  fit(whole = false) {
+  fit(whole = this.whole) {
     if (!this.vw || !this.page) return
     const m = this.vw < 600 ? 10 : 24
     if (this.page.inf) {
@@ -634,6 +692,26 @@ export class Engine {
     if (this.dirtyBase) this.paintBase()
     if (this.dirtyLive || this.dirtyBase) this.paintLive()
     this.dirtyBase = this.dirtyLive = false
+    this.wake()
+  }
+
+  private clock = (e: El) => (isReel(e) && !CALM ? this.time : undefined)
+
+  /** Vuelve a pintar cuando algún personaje cambia de dibujo. Si alguien dibuja, espera. */
+  private wake() {
+    clearTimeout(this.beat)
+    if (CALM || this.rest || !hasReel({ els: this.els })) return
+    const wait = Math.min(...this.els.filter(isReel).map((e) => untilNext(e.reel, this.time))) / this.rate
+    // En una hoja muy cargada se mueve más despacio, para que el lápiz no se sienta pesado.
+    this.beat = window.setTimeout(() => {
+      if (this.busy || this.touches.size || document.hidden) return this.wake()
+      this.redraw()
+    }, Math.max(Math.min(wait, 1000), this.cost * 4))
+  }
+
+  setRest(on: boolean) {
+    this.rest = on
+    if (!on) this.redraw()
   }
 
   private toView(ctx: CanvasRenderingContext2D) {
@@ -682,15 +760,16 @@ export class Engine {
     const scale = this.view.s * this.dpr
     const { replay } = this
     const later = replay ? (e: El) => e.rec === replay.rec && e.at! > replay.ms : undefined
+    this.time = (t - this.born) * this.rate
     const above = this.above()
     this.split = above.length > 0
-    drawPage(ctx, this.page, this.els, { view, scale, skip, later, layers: this.layers.slice(0, this.layers.length - above.length) })
+    drawPage(ctx, this.page, this.els, { view, scale, skip, later, time: this.clock, under: this.paintUnder, layers: this.layers.slice(0, this.layers.length - above.length) })
     this.top.style.display = this.split ? '' : 'none'
     if (this.split) {
       this.tctx.setTransform(1, 0, 0, 1, 0, 0)
       this.tctx.clearRect(0, 0, this.top.width, this.top.height)
       this.toView(this.tctx)
-      drawPage(this.tctx, this.page, this.els, { view, scale, skip, later, layers: above, paper: false })
+      drawPage(this.tctx, this.page, this.els, { view, scale, skip, later, time: this.clock, layers: above, paper: false })
     }
     this.base.style.transform = this.top.style.transform = ''
     this.drawn = { ...this.view }
@@ -771,7 +850,7 @@ export class Engine {
         }
       }
     }
-    if (this.move) for (const el of this.els) if (this.selected.has(el.id)) drawEl(ctx, transform(el, this.move), dark)
+    if (this.move) for (const el of this.els) if (this.selected.has(el.id)) drawEl(ctx, transform(el, this.move), dark, getImage, this.clock(el))
     ctx.restore()
     const px = 1 / this.view.s
     // Con una acuarela en curso el lienzo se mezcla; la guía vuelve al soltar.
@@ -1052,6 +1131,17 @@ export class Engine {
       // Con el lápiz apoyado o recién levantado, lo que toca es la palma.
       if ((this.drag && this.dragType === 'pen') || e.timeStamp - this.penAt < 350) return
       if (this.drag && this.dragType === 'touch' && this.drag.k !== 'pan' && e.timeStamp - this.dragStart > 260) return
+      if (this.locked && this.drag?.k !== 'ruler') {
+        // Con la hoja quieta solo cuenta un dedo a la vez, y nada tan ancho como una mano.
+        if (this.drag || Math.max(e.width, e.height) > PALM) return
+        if (this.fingerDraws() || this.onGuide(x, y)) {
+          this.touches.clear()
+          this.touches.set(e.pointerId, { x, y, x0: x, y0: y })
+          this.tap = { n: 1, t: e.timeStamp, moved: false }
+          this.begin(e, x, y)
+        }
+        return
+      }
       // Mientras una hoja pasa, los demás dedos no cuentan.
       if (this.turning) return
       if (!this.touches.size) this.noTurn = 0
@@ -1482,7 +1572,8 @@ export class Engine {
     switch (d.k) {
       case 'ink':
         this.append(this.withCopies(d.snapped ?? d.stroke))
-        if (!d.snapped && this.guide?.k !== 'simetria') this.on.stroke(d.stroke)
+        if (this.state.tidy && this.straight && !d.snapped && !d.rail && !d.seek) this.tidyUp(d.stroke)
+        if (this.guide?.k !== 'simetria') this.on.stroke(d.stroke, !!d.snapped)
         break
       case 'erase':
         if (this.els !== d.before) {
@@ -1545,10 +1636,19 @@ export class Engine {
     this.toView(ctx)
     ctx.save()
     this.clip(ctx)
-    for (const el of list) drawEl(ctx, el, PAPERS[this.page.paper].dark)
+    for (const el of list) drawEl(ctx, el, PAPERS[this.page.paper].dark, getImage, this.clock(el))
     ctx.restore()
     this.paintLive()
     this.dirtyLive = false
+  }
+
+  /** Corrige lo que se acaba de dibujar. Va en un paso aparte: al deshacer vuelve el trazo como era. */
+  private tidyUp(s: Stroke) {
+    const mine = this.els.find((e) => e.id === s.id)
+    const better = mine?.t === 'trazo' && tidy(mine)
+    if (!better) return
+    const ids = new Map(this.withCopies(better).map((e) => [e.id, e]))
+    this.commit(this.els.map((e) => ids.get(e.id) ?? e))
   }
 
   private cancel = (e: PointerEvent) => {
@@ -1572,6 +1672,7 @@ export class Engine {
 
   private wheel = (e: WheelEvent) => {
     e.preventDefault()
+    if (this.locked) return
     if (e.ctrlKey || e.metaKey) {
       const r = this.host.getBoundingClientRect()
       this.zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(-e.deltaY * 0.006))

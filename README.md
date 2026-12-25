@@ -8,7 +8,11 @@ Cuadernos para escribir a mano y dibujar en tablet, celular o computador. Sin cu
 - **Gestos:** dos dedos acercan y mueven la hoja, un toque con dos dedos deshace y con tres rehace. Cuando usas un lápiz, el dedo deja de dibujar y solo mueve la hoja.
 - **Figuras:** dibuja una línea, óvalo, rectángulo o triángulo y deja la punta quieta: se endereza sola.
 - **Letra a texto:** con el botón de la barra encendido, tu letra cambia a texto cuando haces una pausa. También puedes convertir lo que encierres con el lazo. Ver abajo.
-- **Colorear:** doce láminas de Colombia, o una foto tuya convertida en dibujo. Tocas un espacio y se pinta; el gotero copia cualquier color de la hoja.
+- **Notas y Dibujo por separado:** cada sección con sus herramientas y su propia estantería.
+- **Animar:** cuadro por cuadro, con el cuadro anterior tenue y un fondo fijo. O escoge un personaje, o algo que dibujaste, y se mueve solo: salta, pasea, sigue el camino que le dibujes. Se guarda en video.
+- **Candado:** deja la hoja quieta para apoyar la mano sin que se mueva ni cambie de tamaño.
+- **Mis personajes:** comprime 15 o 20 cuadros en uno solo que se sigue moviendo, guárdalo y úsalo en otras animaciones. Si lo corriges, puedes actualizarlo donde lo usaste.
+- **Colorear:** 27 láminas de Colombia, sencillas o con detalle, o una foto tuya convertida en dibujo. Tocas un espacio y se pinta; el gotero copia cualquier color de la hoja.
 - **Calcar:** elige una foto y dibuja encima. Puedes ver solo sus líneas, moverla o esconderla, y al terminar queda solo tu dibujo.
 - **Mandala, regla y perspectiva:** ayudas que se ven mientras dibujas y no quedan en la hoja.
 - **Video de tu dibujo:** se hace solo, trazo por trazo, y se guarda para compartir.
@@ -53,10 +57,13 @@ npm run build    # versión final en dist/
 | `src/lib/geometry.ts` | Goma, lazo y reconocimiento de figuras |
 | `src/lib/fill.ts`, `guides.ts`, `lines.ts` | Balde, ayudas para dibujar y líneas de una foto |
 | `src/lib/timelapse.ts` | Video del dibujo |
+| `src/lib/film.ts`, `motion.ts`, `personajes.ts` | Animaciones: cuadros, movimientos y personajes listos |
+| `src/lib/reel.ts`, `clock.ts`, `src/ui/Casting.tsx` | Personajes propios: comprimir, guardar y a qué ritmo se mueven |
 | `src/lib/layers.ts`, `pdf.ts` | Capas y lectura de PDF |
 | `src/lib/db.ts`, `library.ts` | Guardado y copias |
 | `src/ui/` | Pantallas |
 | `android/`, `scripts/apk.sh` | App de Android: muestra lo mismo que la web, desde el propio APK |
+| `scripts/novedad.sh`, `public/novedad/` | Versiones nuevas firmadas que la app de Android baja sola, sin instalar otro APK |
 | `scripts/*.mjs` | Dibujan las portadas y las láminas |
 
 Cada cambio en `main` se publica con GitHub Pages.

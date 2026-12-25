@@ -54,7 +54,7 @@ export function VideoSheet({ notebook, page, onClose }: { notebook: Notebook; pa
   return (
     <Sheet title="Video de tu dibujo" onClose={onClose}>
       <div class="film">
-        <div class="film-box" ref={box} style={show ? { aspectRatio: `${show.canvas.width} / ${show.canvas.height}` } : undefined} />
+        <div class="film-box" ref={box} style={show ? { aspectRatio: `${show.canvas.width} / ${show.canvas.height}`, '--r': show.canvas.width / show.canvas.height } : undefined} />
         <div class="film-bar"><i ref={bar} /></div>
         <div class="seg three" role="radiogroup" aria-label="Velocidad">
           {SPEEDS.map(([name, t]) => <button type="button" role="radio" key={t} aria-checked={ms === t} onClick={() => (ms === t ? setRound(round + 1) : setMs(t))}>{name}</button>)}

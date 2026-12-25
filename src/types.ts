@@ -7,7 +7,13 @@ export type TextFont = 'normal' | 'cursiva' | 'mono'
  * `l` es la capa; si falta, es la primera. `rec` y `at` dicen en qué grabación
  * y en qué milisegundo se hizo.
  */
-export interface InLayer { l?: string; rec?: string; at?: number }
+export interface InLayer {
+  l?: string
+  rec?: string
+  at?: number
+  /** Cómo se mueven sus líneas en una animación, para no perderlo al darle otro movimiento. */
+  fx?: 'vivas' | 'ondear' | 'zigzag'
+}
 
 export interface Recording { id: string; name: string; ms: number; created: number }
 
@@ -68,6 +74,34 @@ export interface ImageEl extends Box {
   alt?: string
   /** `src` es la versión de solo líneas. */
   lines?: boolean
+  /** Ondulada de lado a lado: alto y largo de la ola, y en qué momento va. */
+  bend?: { a: number; l: number; t: number; zig?: boolean }
+  /** Es un personaje que se mueve solo. */
+  reel?: Reel
+}
+
+/** `src` trae todos los dibujos en cuadrícula, de izquierda a derecha y de arriba abajo. */
+export interface Reel {
+  cols: number
+  /** Tamaño de cada dibujo dentro de la imagen. */
+  cw: number
+  ch: number
+  /** Centro y medidas con los que se hizo, en su hoja. */
+  x: number
+  y: number
+  w: number
+  h: number
+  /**
+   * Si el personaje se pasea, cada dibujo trae solo el pedazo donde está: `w` y `h` son lo que
+   * mide ese pedazo y `at` dónde va (x, y, x, y…), todo en partes de 1.
+   */
+  spot?: { w: number; h: number; at: number[] }
+  /** Lo que dura cada dibujo, en milisegundos, a velocidad normal. */
+  ms: number[]
+  /** Se mueve una sola vez y se queda en el último dibujo. */
+  once?: boolean
+  /** El cuaderno del personaje, si está guardado en Mis personajes. */
+  of?: string
 }
 
 /** Mancha del balde de pintura. Cada lista es un contorno x, y…; los de adentro son huecos. */
@@ -101,11 +135,22 @@ export interface Page {
   inf?: boolean
   /** De abajo hacia arriba. Si falta, hay una sola capa. */
   layers?: Layer[]
+  /** Lo que dura este cuadro de una animación, en milisegundos. Si falta, lo dice la velocidad. */
+  ms?: number
   els: El[]
 }
 
+/** Sin `kind` es un cuaderno de notas. En una animación, la primera página es el fondo y las demás, los cuadros. */
+export type Kind = 'notas' | 'dibujo' | 'animacion'
+
 export interface Notebook {
   id: string
+  kind?: Kind
+  /** Cuadros por segundo de una animación. */
+  fps?: number
+  /** Es un personaje para usar en otras animaciones. `piece` es como quedó comprimido. */
+  cast?: boolean
+  piece?: { src: string; reel: Reel }
   title: string
   pattern: string
   color: string

@@ -4,6 +4,7 @@
 # Necesita aapt2, zipalign, apksigner y dalvik-exchange (paquetes de Ubuntu), y:
 #   ANDROID_JAR   clases y recursos de Android 14 (android-all de Robolectric, o android.jar del SDK)
 #   TRAZO_KEY     llave de firma .p12, y TRAZO_KEY_PASS un archivo con su clave. Nunca van en el repositorio.
+#   TIENDA=1      para Google Play y AppGallery: la app no busca versiones nuevas por su cuenta.
 #   BUNDLETOOL    bundletool-all.jar de github.com/google/bundletool. Solo para el .aab.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -15,9 +16,14 @@ trap 'rm -rf "$tmp"' EXIT
 npm run build
 mkdir -p "$tmp/assets/www" "$tmp/gen" "$tmp/classes"
 cp -r dist/. "$tmp/assets/www/"
-rm -f "$tmp/assets/www/sw.js" "$tmp/assets/www/Trazo.apk"
+rm -rf "$tmp/assets/www/sw.js" "$tmp/assets/www/Trazo.apk" "$tmp/assets/www/novedad"
 
-aapt2 compile --dir android/res -o "$tmp/res.zip"
+cp -r android/res "$tmp/res"
+if [ -n "${TIENDA:-}" ]; then
+  sed -i 's|\(name="novedades"[^>]*>\)[^<]*|\1|' "$tmp/res/values/novedades.xml"
+  grep -q 'name="novedades"[^>]*></string>' "$tmp/res/values/novedades.xml"
+fi
+aapt2 compile --dir "$tmp/res" -o "$tmp/res.zip"
 aapt2 link -I "$ANDROID_JAR" --manifest android/AndroidManifest.xml --java "$tmp/gen" -A "$tmp/assets" \
   --version-name "$name" --version-code "$code" -o "$tmp/base.apk" "$tmp/res.zip"
 javac -nowarn -Xlint:-options --release 8 -cp "$ANDROID_JAR" -d "$tmp/classes" $(find android/src "$tmp/gen" -name '*.java')

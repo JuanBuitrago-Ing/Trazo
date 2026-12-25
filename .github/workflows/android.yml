@@ -34,7 +34,7 @@ jobs:
           echo solo-para-probar > /tmp/clave.txt
           keytool -genkeypair -keystore /tmp/prueba.p12 -storetype PKCS12 -storepass:file /tmp/clave.txt -alias trazo -keyalg RSA -keysize 3072 -validity 30 -dname CN=Prueba
           npm ci
-          ANDROID_JAR=/tmp/android.jar TRAZO_KEY=/tmp/prueba.p12 TRAZO_KEY_PASS=/tmp/clave.txt BUNDLETOOL=/tmp/bundletool.jar scripts/apk.sh 0.0 1 /tmp/Trazo.apk /tmp/Trazo.aab
+          TIENDA=1 ANDROID_JAR=/tmp/android.jar TRAZO_KEY=/tmp/prueba.p12 TRAZO_KEY_PASS=/tmp/clave.txt BUNDLETOOL=/tmp/bundletool.jar scripts/apk.sh 0.0 1 /tmp/Trazo.apk /tmp/Trazo.aab
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api }}

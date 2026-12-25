@@ -280,7 +280,7 @@ function cut(s: Stroke, ax: number, ay: number, bx: number, by: number, radius: 
 
 export interface Recognized extends Box { kind: ShapeKind }
 
-function simplify(pts: Pt[], eps: number): Pt[] {
+export function simplify(pts: Pt[], eps: number): Pt[] {
   if (pts.length < 3) return pts
   let idx = 0
   let max = 0

@@ -1,6 +1,7 @@
 import { render } from 'preact'
 import type { Notebook } from '../types'
-import { Cover, COVER_COLORS } from './covers'
+import { COVER_COLORS } from './covers'
+import { NotebookCover } from './NotebookCover'
 
 const OPEN_MS = 2000
 const CLOSE_MS = 1600
@@ -36,7 +37,7 @@ async function fly(n: Notebook, from: DOMRect | null, back: boolean, swap: () =>
         <div class="flight-3d">
           <div class="flight-page" /><div class="flight-page leaf-b" /><div class="flight-page leaf-a" />
           <div class="flight-cover">
-            <div style={{ width: `${small}px`, height: `${(small * 4) / 3}px`, zoom: w / small }}><Cover pattern={n.pattern} color={n.color} title={n.title} /></div>
+            <div style={{ width: `${small}px`, height: `${(small * 4) / 3}px`, zoom: w / small }}><NotebookCover n={n} /></div>
             <i style={{ boxShadow: `inset 0 0 0 ${Math.round(w * 0.03)}px ${(COVER_COLORS[n.color] ?? COVER_COLORS.tinta).base}` }} />
           </div>
         </div>
