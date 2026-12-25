@@ -8,6 +8,7 @@ import android.content.ClipData;
 import android.content.ContentValues;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.graphics.Insets;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -15,6 +16,7 @@ import android.os.Environment;
 import android.provider.MediaStore;
 import android.util.Base64;
 import android.view.View;
+import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
@@ -26,6 +28,9 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
+import android.window.OnBackInvokedCallback;
+import android.window.OnBackInvokedDispatcher;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -54,7 +59,9 @@ public class Main extends Activity {
         super.onCreate(state);
         news = new News(this);
         web = new WebView(this);
-        setContentView(web);
+        if (Build.VERSION.SDK_INT >= 35) setContentView(insideBars(web));
+        else setContentView(web);
+        if (Build.VERSION.SDK_INT >= 33) listenBack();
         web.setBackgroundColor(getColor(R.color.fondo));
         web.setOverScrollMode(View.OVER_SCROLL_NEVER);
         web.setVerticalScrollBarEnabled(false);
@@ -368,6 +375,10 @@ public class Main extends Activity {
             });
         }
 
+        @JavascriptInterface public boolean store() {
+            return news.store;
+        }
+
         /** Busca una versión nueva. Responde en `trazoNovedad`. */
         @JavascriptInterface public void look() {
             runOnUiThread(new Runnable() {
@@ -410,7 +421,35 @@ public class Main extends Activity {
         if (has && full) showBars();
     }
 
+    /** Desde Android 15 la app ocupa toda la pantalla: este marco la deja entre las barras, el recorte de la cámara y el teclado. */
+    private View insideBars(View v) {
+        FrameLayout frame = new FrameLayout(this);
+        frame.setBackgroundColor(getColor(R.color.fondo));
+        frame.addView(v);
+        frame.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
+            @Override public WindowInsets onApplyWindowInsets(View f, WindowInsets w) {
+                Insets i = w.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
+                f.setPadding(i.left, i.top, i.right, i.bottom);
+                return WindowInsets.CONSUMED;
+            }
+        });
+        return frame;
+    }
+
+    /** Desde Android 16 ya no se llama a onBackPressed. */
+    private void listenBack() {
+        getOnBackInvokedDispatcher().registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, new OnBackInvokedCallback() {
+            @Override public void onBackInvoked() {
+                back();
+            }
+        });
+    }
+
     @Override public void onBackPressed() {
+        back();
+    }
+
+    private void back() {
         if (web != null && web.canGoBack()) web.goBack();
         else moveTaskToBack(true);
     }

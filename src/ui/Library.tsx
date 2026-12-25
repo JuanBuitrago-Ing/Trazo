@@ -212,7 +212,8 @@ export function Library({ onOpen, onHelp }: { onOpen(n: Notebook, start?: Start)
               { icon: 'ayuda', label: 'Cómo se usa Trazo', run: () => onHelp() },
               { icon: 'abrir', label: 'Guardar copia de todo', run: () => live.length ? backup(live) : toast('Aún no tienes cuadernos') },
               { icon: 'restaurar', label: 'Abrir una copia', run: restore },
-              ...(android?.look ? [{ icon: 'restaurar', label: `Buscar versión nueva (tienes la ${android.version!()})`, run: seek }] : []),
+              ...(android?.look && !android.store?.() ? [{ icon: 'restaurar', label: `Buscar versión nueva (tienes la ${android.version!()})`, run: seek }] : []),
+              { icon: 'candado', label: 'Política de privacidad', run: () => { location.href = android ? 'https://juanbuitrago-ing.github.io/Trazo/privacidad.html' : 'privacidad.html' } },
               ...(android ? [] : [{ icon: 'abrir', label: 'Descargar para Android', run: () => { location.href = 'Trazo.apk' } }]),
             ]} />
           )}

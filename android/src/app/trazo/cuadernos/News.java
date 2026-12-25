@@ -31,6 +31,8 @@ final class News {
     private final Context app;
     private final SharedPreferences notes;
     private final File home;
+    /** En las tiendas la dirección va vacía: allá las versiones nuevas llegan por la tienda. */
+    final boolean store;
     private int installed;
     private String installedName = "";
     private boolean busy;
@@ -44,6 +46,7 @@ final class News {
         app = c.getApplicationContext();
         notes = app.getSharedPreferences("novedades", Context.MODE_PRIVATE);
         home = new File(app.getFilesDir(), "versiones");
+        store = app.getString(R.string.novedades).isEmpty();
         try {
             PackageInfo i = app.getPackageManager().getPackageInfo(app.getPackageName(), 0);
             installed = i.versionCode;
@@ -67,6 +70,10 @@ final class News {
         nowName = installedName;
         File[] all = home.listFiles();
         if (all == null) return;
+        if (store) {
+            for (File d : all) Pack.delete(d);
+            return;
+        }
         // Se quedó tres veces sin abrir: no se vuelve a intentar.
         int trying = notes.getInt("probando", 0);
         if (trying > 0 && notes.getInt("veces", 0) >= 3) forget(trying);
@@ -115,6 +122,7 @@ final class News {
 
     /** `asked`: la persona lo pidió, así que siempre se le responde. */
     void look(final boolean asked, final Told on) {
+        if (store) return;
         synchronized (this) {
             if (busy) return;
             busy = true;
