@@ -140,6 +140,8 @@ function weave(h: number) {
   return { a, b, c }
 }
 
+/** Ancho de un contacto, en píxeles, desde el que se toma por la mano y no por un dedo. */
+const PALM = 58
 const CALM = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
 
 export class Engine {
@@ -203,6 +205,8 @@ export class Engine {
   private pickedColor = ''
   /** Franja inferior que tapa la bandeja de herramientas. */
   inset = 96
+  /** La hoja no se mueve, no cambia de tamaño ni se pasa con los dedos. */
+  locked = false
   /** Solo la hoja: sin barra de arriba ni bandeja. */
   private bare = false
   /** Los personajes se mueven en la hoja mientras nadie dibuja. `rate` es la velocidad de la animación. */
@@ -1127,6 +1131,17 @@ export class Engine {
       // Con el lápiz apoyado o recién levantado, lo que toca es la palma.
       if ((this.drag && this.dragType === 'pen') || e.timeStamp - this.penAt < 350) return
       if (this.drag && this.dragType === 'touch' && this.drag.k !== 'pan' && e.timeStamp - this.dragStart > 260) return
+      if (this.locked && this.drag?.k !== 'ruler') {
+        // Con la hoja quieta solo cuenta un dedo a la vez, y nada tan ancho como una mano.
+        if (this.drag || Math.max(e.width, e.height) > PALM) return
+        if (this.fingerDraws() || this.onGuide(x, y)) {
+          this.touches.clear()
+          this.touches.set(e.pointerId, { x, y, x0: x, y0: y })
+          this.tap = { n: 1, t: e.timeStamp, moved: false }
+          this.begin(e, x, y)
+        }
+        return
+      }
       // Mientras una hoja pasa, los demás dedos no cuentan.
       if (this.turning) return
       if (!this.touches.size) this.noTurn = 0
@@ -1657,6 +1672,7 @@ export class Engine {
 
   private wheel = (e: WheelEvent) => {
     e.preventDefault()
+    if (this.locked) return
     if (e.ctrlKey || e.metaKey) {
       const r = this.host.getBoundingClientRect()
       this.zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(-e.deltaY * 0.006))

@@ -13,7 +13,7 @@ trap 'rm -rf "$tmp"' EXIT
 npm run build
 mkdir -p "$tmp/assets/www" "$tmp/gen" "$tmp/classes"
 cp -r dist/. "$tmp/assets/www/"
-rm -f "$tmp/assets/www/sw.js" "$tmp/assets/www/Trazo.apk"
+rm -rf "$tmp/assets/www/sw.js" "$tmp/assets/www/Trazo.apk" "$tmp/assets/www/novedad"
 
 aapt2 compile --dir android/res -o "$tmp/res.zip"
 aapt2 link -I "$ANDROID_JAR" --manifest android/AndroidManifest.xml --java "$tmp/gen" -A "$tmp/assets" \

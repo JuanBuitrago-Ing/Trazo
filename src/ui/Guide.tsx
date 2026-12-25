@@ -16,6 +16,7 @@ const TOPICS: Topic[] = [
       { id: 'deshacer', title: 'Dos dedos: deshacer', text: 'Toca la hoja con dos dedos a la vez y se quita lo último que hiciste. Con tres dedos, vuelve.', practice: 'dos toques' },
       { id: 'pasar', title: 'Desliza dos dedos: pasar la hoja', text: 'Hacia la izquierda avanzas y hacia la derecha vuelves. También puedes tocar la flechita de la esquina.', practice: 'deslizar' },
       { id: 'acercar', title: 'Separa dos dedos: acercar', text: 'Sepáralos para ver de cerca y júntalos para alejar.', practice: 'separar' },
+      { id: 'candado', title: 'El candado deja la hoja quieta', text: 'Tócalo arriba, al lado de deshacer. La hoja no se mueve ni cambia de tamaño aunque apoyes la mano. Otro toque y la sueltas.' },
       { id: 'figuras', title: 'Figuras perfectas', text: 'Dibuja un círculo, un cuadro, un triángulo o una línea y espera un momento sin levantar el lápiz. La figura se arregla sola.' },
       { id: 'solo', title: 'Solo la hoja', text: 'La flechita hacia abajo de la barra de lápices esconde todo. La pestañita de abajo lo trae de vuelta.' },
     ],

@@ -46,6 +46,7 @@ function App() {
 const start = () => {
   render(<App />, document.getElementById('app')!)
   endIntro()
+  android?.ready?.()
 }
 
 // El lienzo necesita las letras cargadas antes de medir y dibujar texto.

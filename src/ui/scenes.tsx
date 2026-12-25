@@ -184,6 +184,14 @@ export const SCENES = {
       <Finger at={['196 170', '196 170']} t={[0, 1]} press={[0.18, 0.26]} />
     </>
   ),
+  candado: () => (
+    <>
+      <Page x={70} y={48} w={180} h={138}><Draw d="M92 96c10-28 22-36 24-24s-18 38-8 40 18-22 26-22-4 22 6 22 12-24 22-24" from={0.36} to={0.8} tool="pluma" /></Page>
+      <g transform="translate(142 4)"><rect width="36" height="36" rx="11" fill="#fff" stroke="#d3dbeb"><A a="fill" v={['#ffffff', '#ffffff', '#ffc531', '#ffc531', '#ffffff']} t={[0, 0.16, 0.2, 0.96, 1]} /></rect><g opacity="0"><Ico n="candadoNo" x={7} y={7} s={22} /><A a="opacity" v={[1, 1, 0, 0, 1]} t={[0, 0.16, 0.2, 0.96, 1]} /></g><g><Ico n="candado" x={7} y={7} s={22} /><A a="opacity" v={[0, 0, 1, 1, 0]} t={[0, 0.16, 0.2, 0.96, 1]} /></g></g>
+      <g transform="translate(222 168)"><g><path d="M-26 34C-34 8-26-14-8-18C16-24 44-14 48 8L52 34Z" fill="#e6b48a" stroke="#1a2238" stroke-width="2.500" opacity=".92" /><Move v={['40 40', '40 40', '0 0', '0 0', '40 40']} t={[0, 0.24, 0.34, 0.9, 1]} /></g></g>
+      <Finger at={['160 24', '160 24']} t={[0, 1]} press={[0.1, 0.16]} />
+    </>
+  ),
   comprimir: () => (
     <>
       {[0, 1, 2, 3, 4].map((i) => (

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="app.trazo.cuadernos">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34" />
-    <!-- Solo para leer la letra con MyScript, si la persona lo activa. -->
+    <!-- Para buscar versiones nuevas de Trazo y, si la persona lo activa, leer la letra con MyScript. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Solo al grabar audio. Android pide permiso la primera vez. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />

@@ -1,5 +1,6 @@
 """Instala el APK en un Android de verdad (emulado) y lo usa como una persona."""
 import base64
+import os
 import re
 import subprocess
 import sys
@@ -164,6 +165,47 @@ if tap('Dibujo') and tap('Colorear') and tap('Ballena'):
         time.sleep(2)
         ok('pide permiso de micrófono', find('Trazo') is not None and 'ermission' in sh('dumpsys activity activities | grep -iE "resumedactivity"'))
         shot('micro')
+
+# Una app de prueba, firmada con otra llave, que ya tiene una versión nueva esperándola en internet.
+if os.path.exists('tests/android/vieja.apk'):
+    adb('uninstall', PKG)
+    r = adb('install', 'tests/android/vieja.apk')
+    ok('se instala la app vieja', 'Success' in r, r[-200:])
+    sh(f'am start -W -n {PKG}/.Main')
+    tap('Ahora no')
+    tap('Nota r')
+    time.sleep(3)
+    sh('input keyevent BACK')
+    ok('hay un cuaderno', seen('Abrir Nota del') is not None)
+    ok('avisa que hay versión nueva', seen('Trazo 9.9 est', 90) is not None)
+    shot('novedad')
+    tap('Actualizar')
+    time.sleep(9)
+
+    def version(n, name):
+        tap('Más opciones')
+        ok(name, seen(f'tienes la {n}', 15) is not None)
+        sh('input keyevent BACK')
+        time.sleep(1)
+
+    ok('el cuaderno sigue', seen('Abrir Nota del') is not None)
+    version('9.9', 'usa la versión nueva')
+    shot('actualizada')
+    sh(f'am force-stop {PKG}')
+    sh(f'am start -W -n {PKG}/.Main')
+    ok('el cuaderno sigue al volver a abrir', seen('Abrir Nota del') is not None)
+    version('9.9', 'la versión nueva se queda')
+    # Una versión dañada: la app tiene que volver sola a la anterior.
+    print(adb('root'))
+    time.sleep(4)
+    adb('wait-for-device')
+    sh(f'am force-stop {PKG}')
+    d = f'/data/data/{PKG}/files/versiones'
+    print(sh(f'cp -r {d}/99 {d}/100 && echo "nada" > {d}/100/index.html && printf "100\\n10.0\\n" > {d}/100/version.txt && chown -R $(stat -c %u:%g {d}/99) {d}/100 && restorecon -R {d}; ls -l {d}'))
+    sh(f'am start -W -n {PKG}/.Main')
+    time.sleep(14)
+    ok('una versión dañada se deja sola', seen('Abrir Nota del', 60) is not None)
+    version('9.9', 'vuelve a la anterior')
 
 log = sh('logcat -d -s AndroidRuntime:E chromium:W chromium:E')
 print(log[-3000:])

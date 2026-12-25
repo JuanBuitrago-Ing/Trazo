@@ -34,7 +34,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.Collections;
 
-/** Muestra Trazo, que va completo dentro del APK, y le presta lo que solo Android puede hacer. */
+/** Muestra Trazo, que va completo dentro del APK o en una versión más nueva ya bajada, y le presta lo que solo Android puede hacer. */
 public class Main extends Activity {
     /** Dirección inventada: nunca sale a internet. Al ser https, deja guardar y usar el micrófono. */
     static final String HOST = "app.trazo.localhost";
@@ -47,9 +47,12 @@ public class Main extends Activity {
     private PermissionRequest asking;
     private File saving;
     private boolean full;
+    private News news;
+    private long looked;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
+        news = new News(this);
         web = new WebView(this);
         setContentView(web);
         web.setBackgroundColor(getColor(R.color.fondo));
@@ -93,7 +96,13 @@ public class Main extends Activity {
         String type = mime(path);
         boolean text = type.startsWith("text/") || type.endsWith("json") || type.endsWith("xml");
         try {
-            InputStream in = getAssets().open("www" + path);
+            InputStream in;
+            if (news.root == null) in = getAssets().open("www" + path);
+            else {
+                File f = new File(news.root, path);
+                if (!f.getCanonicalPath().startsWith(news.root.getCanonicalPath() + File.separator)) throw new IOException("ruta");
+                in = new FileInputStream(f);
+            }
             return new WebResourceResponse(type, text ? "utf-8" : null, 200, "OK", Collections.singletonMap("Cache-Control", "no-cache"), in);
         } catch (IOException e) {
             return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", Collections.<String, String>emptyMap(), new java.io.ByteArrayInputStream(new byte[0]));
@@ -120,7 +129,12 @@ public class Main extends Activity {
                     if (web != v || isFinishing()) return;
                     v.evaluateJavascript("!!(document.getElementById('app')||{}).firstChild", new ValueCallback<String>() {
                         @Override public void onReceiveValue(String ok) {
-                            if ("false".equals(ok) && !isFinishing()) tooOld();
+                            if (isFinishing()) return;
+                            if ("true".equals(ok)) {
+                                news.good();
+                                look(false);
+                            } else if (news.failed()) recreate();
+                            else if ("false".equals(ok)) tooOld();
                         }
                     });
                 }
@@ -133,6 +147,21 @@ public class Main extends Activity {
             recreate();
             return true;
         }
+    }
+
+    // ---------- versiones nuevas ----------
+
+    private void look(boolean asked) {
+        looked = System.currentTimeMillis();
+        news.look(asked, new News.Told() {
+            @Override public void told(final String what, final String name) {
+                runOnUiThread(new Runnable() {
+                    @Override public void run() {
+                        if (web != null) web.evaluateJavascript("window.trazoNovedad&&window.trazoNovedad(" + org.json.JSONObject.quote(what) + "," + org.json.JSONObject.quote(name) + ")", null);
+                    }
+                });
+            }
+        });
     }
 
     private void tooOld() {
@@ -326,6 +355,37 @@ public class Main extends Activity {
             });
         }
 
+        @JavascriptInterface public String version() {
+            return news.version();
+        }
+
+        /** La página avisa que abrió bien. */
+        @JavascriptInterface public void ready() {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    news.good();
+                }
+            });
+        }
+
+        /** Busca una versión nueva. Responde en `trazoNovedad`. */
+        @JavascriptInterface public void look() {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    Main.this.look(true);
+                }
+            });
+        }
+
+        /** Vuelve a abrir la app con la versión que ya se bajó. */
+        @JavascriptInterface public void renew() {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    recreate();
+                }
+            });
+        }
+
         @JavascriptInterface public void fullscreen() {
             runOnUiThread(new Runnable() {
                 @Override public void run() {
@@ -358,6 +418,8 @@ public class Main extends Activity {
     @Override protected void onResume() {
         super.onResume();
         if (web != null) web.onResume();
+        // Mucha gente nunca cierra la app: también se busca al volver a ella.
+        if (looked > 0 && System.currentTimeMillis() - looked > 3600_000L) look(false);
     }
 
     @Override protected void onPause() {

@@ -64,8 +64,10 @@ interface Prefs {
   toText: boolean
   /** Corregir figuras y líneas al dibujar. */
   tidy: boolean
+  /** La hoja se queda quieta aunque se apoye la mano. */
+  still: boolean
 }
-const PREFS: Prefs = { tool: 'pluma', colors: {}, sizes: {}, recent: [], shape: 'rect', fill: false, eraserWhole: false, finger: 'auto', font: 'normal', toText: false, tidy: false }
+const PREFS: Prefs = { tool: 'pluma', colors: {}, sizes: {}, recent: [], shape: 'rect', fill: false, eraserWhole: false, finger: 'auto', font: 'normal', toText: false, tidy: false, still: false }
 
 const toState = (p: Prefs): ToolState => ({
   tool: p.tool, shape: p.shape, fill: p.fill, eraserWhole: p.eraserWhole, finger: p.finger, tidy: p.tidy,
@@ -171,6 +173,7 @@ export function Editor({ notebook, start, onClose, onCast, onHelp }: {
     setPrefsRaw(next)
     save('herramientas', next)
     engine.current?.setState(toState(next))
+    if (engine.current) engine.current.locked = next.still
   }
 
   // ---------- guardar ----------
@@ -208,15 +211,17 @@ export function Editor({ notebook, start, onClose, onCast, onHelp }: {
     clearTimeout(pause.current)
     written.current = []
     lastText.current = null
+    const last = ready ? page() as Page | undefined : undefined
     index.current = Math.max(0, Math.min(pages.current.length - 1, i))
     const p = page()
     let h = histories.current.get(p.id)
     if (!h) histories.current.set(p.id, (h = newHistory()))
     const before = turn ? engine.current!.shot() : null
-    engine.current!.load(p, h, film && ready)
+    // Con la hoja quieta, la siguiente queda igual de grande y en el mismo sitio.
+    engine.current!.load(p, h, ready && (film || (prefsRef.current.still && last?.w === p.w && last.h === p.h && !p.inf)))
     if (film) void showUnder()
     // Una lámina o una foto para calcar se abre entera.
-    if (layersOf(p).some((l) => l.role)) seeAll()
+    if (!(ready && prefsRef.current.still) && layersOf(p).some((l) => l.role)) seeAll()
     if (turn) turnLeaf(host.current!, turn, before, () => engine.current!.shot())
     nb.current = { ...nb.current, last: index.current }
     void putNotebook(nb.current)
@@ -970,6 +975,7 @@ export function Editor({ notebook, start, onClose, onCast, onHelp }: {
         stroke: (s, snapped) => handlers.current.onStroke(s, snapped),
       })
       e.binding = coverColor
+      e.locked = prefsRef.current.still
       e.whole = film && innerHeight > 500
       if (import.meta.env.DEV) (window as unknown as { __trazo: Engine }).__trazo = e
       goTo(nb.current.last)
@@ -1251,6 +1257,15 @@ export function Editor({ notebook, start, onClose, onCast, onHelp }: {
     setBusy('')
   }
 
+  const toggleStill = () => {
+    const still = !prefsRef.current.still
+    setPrefs({ still })
+    toast(still ? 'La hoja quedó quieta. Apoya la mano tranquilo.' : 'Ya puedes mover y acercar la hoja')
+  }
+  const Lock = ({ cls = '' }: { cls?: string }) => (
+    <button type="button" class={`btn lock ${prefs.still ? 'shut' : ''} ${cls}`} aria-pressed={prefs.still} aria-label="Dejar la hoja quieta" title={prefs.still ? 'Soltar la hoja' : 'Dejar la hoja quieta'} onClick={toggleStill}><Icon n={prefs.still ? 'candado' : 'candadoNo'} /></button>
+  )
+
   const hideBars = (on: boolean) => {
     closeText()
     setSide(null)
@@ -1295,6 +1310,7 @@ export function Editor({ notebook, start, onClose, onCast, onHelp }: {
         <div class="group center">
           <Btn icon="deshacer" label="Deshacer" disabled={!hist.u} onClick={() => en().undo()} />
           <Btn icon="rehacer" label="Rehacer" disabled={!hist.r} onClick={() => en().redo()} />
+          {Lock({})}
         </div>
         <div class="group end">
           {cast && <button type="button" class="btn keep" aria-label="Guardar personaje" onClick={() => { closeText(); setNaming(nb.current.title); setPanel('nombre') }}><Icon n="listo" /><span>Guardar personaje</span></button>}
@@ -1441,6 +1457,7 @@ export function Editor({ notebook, start, onClose, onCast, onHelp }: {
         : <button type="button" class={`pager-tab ${drawing ? 'quiet' : ''}`} aria-label={`Páginas. Estás en la ${index.current + 1} de ${total}`} title="Páginas" onClick={() => setPaging(true)}><Icon n="atras" /></button>
       )}
 
+      {ready && bare && Lock({ cls: `loose ${drawing ? 'quiet' : ''}` })}
       {ready && bare && (
         <button type="button" class={`bare-tab ${drawing ? 'quiet' : ''}`} aria-label="Mostrar las barras" title="Mostrar las barras" onClick={() => hideBars(false)}>
           {isRecording && <i />}<Icon n="arriba" />

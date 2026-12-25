@@ -1,10 +1,10 @@
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import type { Card, Kind, Notebook } from '../types'
 import { destroyNotebook, getCards, listNotebooks, persistent, putCards, putNotebook } from '../lib/db'
 import { backupName, deliver } from '../lib/export'
 import { importPdf, PdfError } from '../lib/pdf'
 import { createNotebook, duplicateNotebook, exportBackup, importBackup, kindOf, notebookFromPages, pageCount } from '../lib/library'
-import { android } from '../lib/native'
+import { android, onNews, waiting } from '../lib/native'
 import { isDue } from '../lib/study'
 import { COVER_COLORS } from './covers'
 import { PLACES } from './lugares'
@@ -71,6 +71,22 @@ export function Library({ onOpen, onHelp }: { onOpen(n: Notebook, start?: Start)
   /** Tarjetas de cada cuaderno que no está en la papelera. */
   const [decks, setDecks] = useState(new Map<string, Card[]>())
   const [study, setStudy] = useState<{ title: string; cards: Card[] } | null>(null)
+
+  /** Versión nueva de la app de Android. */
+  const [news, setNews] = useState(waiting)
+  const looking = useRef(false)
+  useEffect(() => onNews((what, name) => {
+    setNews(waiting)
+    if (!looking.current) return
+    looking.current = false
+    if (what === 'al dia') toast(`Ya tienes la última versión: ${name}`)
+    if (what === 'sin internet') toast('No se pudo buscar. Revisa tu conexión a internet.')
+  }), [])
+  const seek = () => {
+    looking.current = true
+    toast('Buscando una versión nueva…')
+    android!.look!()
+  }
 
   const refresh = async () => {
     const all = (await listNotebooks()).sort((a, b) => b.updated - a.updated)
@@ -196,6 +212,7 @@ export function Library({ onOpen, onHelp }: { onOpen(n: Notebook, start?: Start)
               { icon: 'ayuda', label: 'Cómo se usa Trazo', run: () => onHelp() },
               { icon: 'abrir', label: 'Guardar copia de todo', run: () => live.length ? backup(live) : toast('Aún no tienes cuadernos') },
               { icon: 'restaurar', label: 'Abrir una copia', run: restore },
+              ...(android?.look ? [{ icon: 'restaurar', label: `Buscar versión nueva (tienes la ${android.version!()})`, run: seek }] : []),
               ...(android ? [] : [{ icon: 'abrir', label: 'Descargar para Android', run: () => { location.href = 'Trazo.apk' } }]),
             ]} />
           )}
@@ -233,6 +250,13 @@ export function Library({ onOpen, onHelp }: { onOpen(n: Notebook, start?: Start)
           <g fill="#ffd447" transform="translate(100 88)">{[0, 60, 120, 180, 240, 300].map((a) => <ellipse key={a} cy="-10" rx="4.500" ry="9" transform={`rotate(${a})`} />)}<circle r="4" fill="#fff" /></g>
         </Act>
       </div>}
+      {news && (
+        <div class="news" role="status">
+          <Icon n="rayo" />
+          <p><b>Trazo {news.name} está {news.what === 'lista' ? 'lista' : 'disponible'}</b>{news.what === 'lista' ? 'Tus cuadernos quedan igual.' : 'Esta vez hay que instalarla. Tus cuadernos quedan igual.'}</p>
+          <button type="button" class="primary" onClick={() => (news.what === 'lista' ? android!.renew!() : (location.href = 'https://juanbuitrago-ing.github.io/Trazo/Trazo.apk'))}>{news.what === 'lista' ? 'Actualizar' : 'Descargar'}</button>
+        </div>
+      )}
       {list && !persistent && <p class="warn">Este navegador no permite guardar aquí. Lo que hagas se perderá al cerrar la página.</p>}
       <nav class="lib-bar">
         <div class="tabs" role="tablist">

@@ -7,10 +7,31 @@ interface Android {
   end(share: boolean): void
   awake(on: boolean): void
   fullscreen(): void
+  /** Desde la 2.1 la app se actualiza sola. */
+  version?(): string
+  ready?(): void
+  look?(): void
+  renew?(): void
 }
 
-const host = globalThis as { TrazoAndroid?: Android; trazoGuardado?(r: Saved | 'error'): void }
+export type News = 'lista' | 'al dia' | 'instalar' | 'sin internet'
+
+const host = globalThis as { TrazoAndroid?: Android; trazoGuardado?(r: Saved | 'error'): void; trazoNovedad?(what: News, name: string): void }
 export const android = host.TrazoAndroid
+
+/** Versión ya bajada que espera, o la que pide instalar otro APK. */
+export let waiting: { what: News; name: string } | null = null
+const hear = new Set<(what: News, name: string) => void>()
+if (android) {
+  host.trazoNovedad = (what, name) => {
+    if (what === 'lista' || what === 'instalar') waiting = { what, name }
+    hear.forEach((f) => f(what, name))
+  }
+}
+export const onNews = (f: (what: News, name: string) => void) => {
+  hear.add(f)
+  return () => void hear.delete(f)
+}
 
 const CHUNK = 3 * 128 * 1024
 
