@@ -11,6 +11,8 @@ interface Android {
   version?(): string
   ready?(): void
   look?(): void
+  /** Se instaló desde una tienda, que es la que trae las versiones nuevas. */
+  store?(): boolean
   renew?(): void
 }
 
