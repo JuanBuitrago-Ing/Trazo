@@ -23,6 +23,13 @@ export const TEMPLATES: Record<Template, string> = {
 
 const DAYS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo', 'Notas']
 
+/** Un punto por trazo: miles en un solo trazo obligan a la tarjeta gráfica a calcular una figura enorme. */
+function dot(ctx: CanvasRenderingContext2D, x: number, y: number, r: number) {
+  ctx.beginPath()
+  ctx.arc(x, y, r, 0, Math.PI * 2)
+  ctx.fill()
+}
+
 export function drawPaper(ctx: CanvasRenderingContext2D, page: Pick<Page, 'w' | 'h' | 'template' | 'paper'>, bold = 1) {
   const { w, h } = page
   const c = PAPERS[page.paper]
@@ -69,14 +76,7 @@ export function drawPaper(ctx: CanvasRenderingContext2D, page: Pick<Page, 'w' | 
       break
     case 'puntos':
       ctx.fillStyle = c.line
-      ctx.beginPath()
-      for (let y = 34; y < h; y += 34) {
-        for (let x = (w % 34) / 2 + 17; x < w; x += 34) {
-          ctx.moveTo(x + 2 * bold, y)
-          ctx.arc(x, y, 2 * bold, 0, 7)
-        }
-      }
-      ctx.fill()
+      for (let y = 34; y < h; y += 34) for (let x = (w % 34) / 2 + 17; x < w; x += 34) dot(ctx, x, y, 2 * bold)
       break
     case 'cornell': {
       const side = w * 0.29
@@ -167,14 +167,7 @@ export function drawEndless(ctx: CanvasRenderingContext2D, page: Pick<Page, 'tem
   if (page.template === 'puntos') {
     const r = Math.max(2, 1.1 * px)
     ctx.fillStyle = c.line
-    ctx.beginPath()
-    for (let y = first(y0); y <= y1 + r; y += step) {
-      for (let x = first(x0); x <= x1 + r; x += step) {
-        ctx.moveTo(x + r, y)
-        ctx.arc(x, y, r, 0, 7)
-      }
-    }
-    ctx.fill()
+    for (let y = first(y0); y <= y1 + r; y += step) for (let x = first(x0); x <= x1 + r; x += step) dot(ctx, x, y, r)
     return
   }
   ctx.lineWidth = Math.max(1.2, px * 0.9)

@@ -107,7 +107,7 @@ export const SCENES = {
       <g><rect x="43" y="21" width="115" height="36" rx="12" fill="#2f55d4"><A a="fill" v={['#2f55d4', '#2f55d4', '#cc3a30', '#cc3a30', '#2f55d4']} t={[0, 0.4, 0.48, 0.92, 1]} /></rect><Move v={['0 0', '0 0', '119 0', '119 0', '0 0']} t={[0, 0.4, 0.48, 0.92, 1]} /></g>
       <text x="100" y="45" text-anchor="middle" font-size="16" font-weight="700" fill="#fff">Notas<A a="fill" v={['#ffffff', '#ffffff', '#56607a', '#56607a', '#ffffff']} t={[0, 0.4, 0.48, 0.92, 1]} /></text>
       <text x="219" y="45" text-anchor="middle" font-size="16" font-weight="700" fill="#56607a">Dibujo<A a="fill" v={['#56607a', '#56607a', '#ffffff', '#ffffff', '#56607a']} t={[0, 0.4, 0.48, 0.92, 1]} /></text>
-      <g>{['guatape', 'cocora', 'nuqui'].map((p, i) => <g key={p} transform={`translate(${50 + i * 80} 80)`}><image href={PLACES[p].art} width="62" height="83" preserveAspectRatio="xMidYMid slice" /><rect width="6" height="83" fill={TONES[i * 2]} /><path d="M3 0V83" stroke="#fff" stroke-width="2.500" stroke-dasharray="4 4" /></g>)}<A a="opacity" v={[1, 1, 0, 0, 1]} t={[0, 0.4, 0.48, 0.92, 1]} /></g>
+      <g>{['guatape', 'cocora', 'nuqui'].map((p, i) => <g key={p} transform={`translate(${50 + i * 80} 80)`}><image href={PLACES[p].art.chica} width="62" height="83" preserveAspectRatio="xMidYMid slice" /><rect width="6" height="83" fill={TONES[i * 2]} /><path d="M3 0V83" stroke="#fff" stroke-width="2.500" stroke-dasharray="4 4" /></g>)}<A a="opacity" v={[1, 1, 0, 0, 1]} t={[0, 0.4, 0.48, 0.92, 1]} /></g>
       <g opacity="0">{TONES.slice(0, 3).map((c, i) => <g key={c} transform={`translate(${50 + i * 80} 80)`}><rect width="62" height="83" rx="4" fill={c} /><rect x="11" y="12" width="44" height="46" fill="#fff" />{i === 0 ? <g transform="translate(33 35) scale(.38)">{TONES.map((d, k) => <path key={d} d={PETAL} transform={`rotate(${k * 60})`} fill={d} />)}</g> : i === 1 ? <path d="M15 52L27 30L35 40L44 24L52 52Z" fill="#1d9f73" /> : <image href={stickerUrl('ave-guacamaya')} x="11" y="16" width="44" height="39" />}</g>)}<A a="opacity" v={[0, 0, 1, 1, 0]} t={[0, 0.4, 0.48, 0.92, 1]} /></g>
       <Finger at={['219 46', '219 46']} t={[0, 1]} press={[0.36, 0.42]} />
     </>
@@ -376,7 +376,7 @@ export const SCENES = {
   portada: () => (
     <>
       {['cocora', 'nuqui', 'guatape'].map((p, i) => (
-        <g key={p} transform={`translate(${28 + i * 92} 40)`}><g><image href={PLACES[p].art} width="80" height="107" preserveAspectRatio="xMidYMid slice" /><rect width="80" height="107" fill="none" stroke="rgba(18,30,74,.25)" /><rect width="7" height="107" fill={TONES[i * 2]} /><path d="M3.5 0V107" stroke="#fff" stroke-width="3" stroke-dasharray="4 5" /><Move v={['0 0', '0 0', '0 -14', '0 0', '0 0']} t={[0, 0.1 + i * 0.25, 0.2 + i * 0.25, 0.3 + i * 0.25, 1]} /></g></g>
+        <g key={p} transform={`translate(${28 + i * 92} 40)`}><g><image href={PLACES[p].art.chica} width="80" height="107" preserveAspectRatio="xMidYMid slice" /><rect width="80" height="107" fill="none" stroke="rgba(18,30,74,.25)" /><rect width="7" height="107" fill={TONES[i * 2]} /><path d="M3.5 0V107" stroke="#fff" stroke-width="3" stroke-dasharray="4 5" /><Move v={['0 0', '0 0', '0 -14', '0 0', '0 0']} t={[0, 0.1 + i * 0.25, 0.2 + i * 0.25, 0.3 + i * 0.25, 1]} /></g></g>
       ))}
     </>
   ),
@@ -401,7 +401,7 @@ export const SCENES = {
     <>
       <path d="M96 118H224V176Q224 184 216 184H104Q96 184 96 176Z" fill="#d9a15c" /><path d="M86 104H234V124H86Z" fill="#c48a45" /><Ico n="listo" x={144} y={134} s={34} c="#fff" />
       {['cocora', 'guatape', 'nuqui'].map((p, i) => (
-        <g key={p} opacity={i === 1 ? 1 : 0}><g transform={`translate(${74 + i * 62} 14)`}><image href={PLACES[p].art} width="48" height="64" /><rect width="48" height="64" fill="none" stroke="rgba(18,30,74,.3)" /></g><Move v={['0 0', '0 0', `${(1 - i) * 62} 78`, `${(1 - i) * 62} 78`]} t={[0, 0.1 + i * 0.2, 0.3 + i * 0.2, 1]} /><A a="opacity" v={[1, 1, 0, 0]} t={[0, 0.24 + i * 0.2, 0.3 + i * 0.2, 1]} /></g>
+        <g key={p} opacity={i === 1 ? 1 : 0}><g transform={`translate(${74 + i * 62} 14)`}><image href={PLACES[p].art.chica} width="48" height="64" /><rect width="48" height="64" fill="none" stroke="rgba(18,30,74,.3)" /></g><Move v={['0 0', '0 0', `${(1 - i) * 62} 78`, `${(1 - i) * 62} 78`]} t={[0, 0.1 + i * 0.2, 0.3 + i * 0.2, 1]} /><A a="opacity" v={[1, 1, 0, 0]} t={[0, 0.24 + i * 0.2, 0.3 + i * 0.2, 1]} /></g>
       ))}
     </>
   ),

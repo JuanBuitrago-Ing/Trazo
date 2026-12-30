@@ -1,9 +1,11 @@
-// Las ilustraciones salen de `node scripts/lugares.mjs`.
-const files = import.meta.glob<string>('./lugares/*.svg', { eager: true, query: '?url', import: 'default' })
+// Las ilustraciones salen de `node scripts/lugares.mjs` y `node scripts/portadas.mjs` las deja ya pintadas.
+const files = import.meta.glob<string>('./portadas/*.webp', { eager: true, query: '?url', import: 'default' })
 
-export interface Place { name: string; region: string; art: string }
+/** Ancho: 200, 440 o 960 píxeles. */
+export type Big = 'chica' | 'media' | 'grande'
+export interface Place { name: string; region: string; art: Record<Big, string> }
 
-const place = (id: string, name: string, region: string): [string, Place] => [id, { name, region, art: files[`./lugares/${id}.svg`] }]
+const place = (id: string, name: string, region: string): [string, Place] => [id, { name, region, art: { chica: files[`./portadas/${id}-chica.webp`], media: files[`./portadas/${id}-media.webp`], grande: files[`./portadas/${id}-grande.webp`] } }]
 
 export const PLACES: Record<string, Place> = Object.fromEntries([
   place('cocuy', 'Sierra Nevada del Cocuy', 'Boyacá'),

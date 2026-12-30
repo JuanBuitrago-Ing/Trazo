@@ -8,7 +8,7 @@ import { tidy } from './tidy'
 import { copies, copyEl, copyPoint, copyTransform, drawGuide, onRail, onRuler, railFor, RULER, rulerLength, settleAngle, type Copy, type Guide, type Rail } from './guides'
 import { getImage, imagesOf, onImage } from './images'
 import { frontLayer, layerId, layersOf } from './layers'
-import { PAPERS } from './paper'
+import { drawPaper, PAPERS } from './paper'
 
 export interface ToolState {
   tool: Tool
@@ -91,7 +91,7 @@ function shade(w: number, h: number) {
   c = document.createElement('canvas')
   c.width = Math.ceil((w + SHADE_PAD * 2) * k)
   c.height = Math.ceil((h + SHADE_PAD * 2) * k)
-  const ctx = c.getContext('2d')!
+  const ctx = c.getContext('2d', { willReadFrequently: true })!
   ctx.shadowColor = 'rgba(12,22,52,.28)'
   ctx.shadowBlur = 30 * k
   ctx.shadowOffsetY = 9 * k
@@ -104,6 +104,30 @@ function shade(w: number, h: number) {
 
 /** Hoja copiada: dónde está en pantalla y dónde queda su lomo. */
 export interface Shot { canvas: HTMLCanvasElement; x: number; y: number; w: number; h: number; edge: number }
+
+let warm: HTMLCanvasElement | undefined
+
+/**
+ * La primera vez que se dibuja en un lienzo, la tarjeta gráfica se prepara y la app se queda quieta un momento.
+ * Se hace con la biblioteca en reposo, para que no pase justo al abrir un cuaderno.
+ */
+export function warmUp() {
+  if (warm) return
+  warm = document.createElement('canvas')
+  warm.width = warm.height = 512
+  const ctx = warm.getContext('2d')!
+  ctx.scale(0.4, 0.4)
+  const page = { w: 1200, h: 1200, paper: 'blanco' } as const
+  ctx.drawImage(shade(1200, 1200), 0, 0)
+  drawPaper(ctx, { ...page, template: 'puntos' })
+  drawPaper(ctx, { ...page, template: 'cuadros' })
+  ctx.beginPath()
+  ctx.arcTo(500, 40, 500, 500, 12)
+  ctx.quadraticCurveTo(300, 700, 90, 300)
+  ctx.fill()
+  ctx.stroke()
+  ctx.getImageData(0, 0, 1, 1)
+}
 
 /** Colores de la tapa que asoma alrededor de la hoja. */
 export interface Binding { base: string; a: string; b: string; c: string }

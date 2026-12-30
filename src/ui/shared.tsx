@@ -41,6 +41,25 @@ export function Sheet({ title, onClose, children, wide }: { title: string; onClo
   )
 }
 
+/** Lo que queda más abajo en una ventana se pinta después de abrirla o cuando se va a ver, para que abra sin trabarse. */
+export function Later({ children, h }: { children: ComponentChildren; h: number }) {
+  const box = useRef<HTMLDivElement>(null)
+  const [on, setOn] = useState(false)
+  useEffect(() => {
+    const show = () => setOn(true)
+    const io = new IntersectionObserver((es) => es.some((e) => e.isIntersecting) && show(), { rootMargin: '0px 0px 40% 0px' })
+    // Primero termina de abrirse la ventana.
+    const t = setTimeout(() => box.current && io.observe(box.current), 480)
+    const end = setTimeout(show, 2500)
+    return () => {
+      clearTimeout(t)
+      clearTimeout(end)
+      io.disconnect()
+    }
+  }, [])
+  return on ? <>{children}</> : <div ref={box} style={{ height: `${h}px` }} />
+}
+
 export interface MenuItem { icon: string; label: string; danger?: boolean; run(): void }
 
 export function Menu({ items, onClose, class: cls }: { items: MenuItem[]; onClose(): void; class?: string }) {

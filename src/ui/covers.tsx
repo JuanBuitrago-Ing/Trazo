@@ -1,4 +1,4 @@
-import { PLACES } from './lugares'
+import { type Big, PLACES } from './lugares'
 
 export interface CoverColor { name: string; base: string; a: string; b: string; c: string; ink: string }
 
@@ -177,13 +177,13 @@ export function coverVars(color: string) {
   return { '--cover': light ? c.base : mix(c.base, '#0a1030', 0.18), '--cover-ink': c.ink, '--cover-on': light ? 'rgba(10, 16, 48, .14)' : 'rgba(255, 255, 255, .22)', '--cover-tint': c.base + '2e' }
 }
 
-export function Cover({ pattern, color, title }: { pattern: string; color: string; title?: string }) {
+export function Cover({ pattern, color, title, big = 'media' }: { pattern: string; color: string; title?: string; big?: Big }) {
   const c = COVER_COLORS[color] ?? COVER_COLORS.tinta
   const place = PLACES[pattern]
   if (place) {
     return (
       <div class="cover place">
-        <img src={place.art} alt="" decoding="async" draggable={false} />
+        <img src={place.art[big]} style={big === 'grande' ? { background: `url(${place.art.media}) 0 0 / cover` } : undefined} alt="" decoding="async" draggable={false} />
         <Spine c={c} />
         {title !== undefined && <div class="label"><span>{title || 'Sin título'}</span></div>}
       </div>

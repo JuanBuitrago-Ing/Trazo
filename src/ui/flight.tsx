@@ -37,16 +37,19 @@ async function fly(n: Notebook, from: DOMRect | null, back: boolean, swap: () =>
         <div class="flight-3d">
           <div class="flight-page" /><div class="flight-page leaf-b" /><div class="flight-page leaf-a" />
           <div class="flight-cover">
-            <div style={{ width: `${small}px`, height: `${(small * 4) / 3}px`, zoom: w / small }}><NotebookCover n={n} /></div>
+            <div style={{ width: `${small}px`, height: `${(small * 4) / 3}px`, zoom: w / small }}><NotebookCover n={n} big="grande" /></div>
             <i style={{ boxShadow: `inset 0 0 0 ${Math.round(w * 0.03)}px ${(COVER_COLORS[n.color] ?? COVER_COLORS.tinta).base}` }} />
           </div>
         </div>
       </div>
+      <div class="flight-in" />
     </>, root)
   document.body.append(root)
   const at = (x: number, y: number, s = 1) => `translate(${x}px, ${y}px) scale(${s})`
   const top = (vh - h) / 2
-  const s = Math.max(vw / w, vh / h) * 1.06
+  // Se entra en la hoja con un acercamiento corto y un blanco que cubre la pantalla. Crecer hasta taparla
+  // obligaba a la tablet a pintar cuatro capas del triple de la pantalla, y se trababa.
+  const s = 1.3
   const o: KeyframeAnimationOptions = { duration: back ? CLOSE_MS : OPEN_MS, fill: 'both', direction: back ? 'reverse' : 'normal' }
   const $ = (q: string) => root.querySelector(q) as HTMLElement
   const turn = (q: string, z: number, a: number, b: number) => $(q).animate([
@@ -66,6 +69,7 @@ async function fly(n: Notebook, from: DOMRect | null, back: boolean, swap: () =>
       { transform: at(vw / 2, top), offset: 0.74, easing: 'cubic-bezier(.6, 0, .5, 1)' },
       { transform: at((vw - w * s) / 2, (vh - h * s) / 2, s), opacity: 1, offset: 1 },
     ], o),
+    $('.flight-in').animate([{ opacity: 0 }, { opacity: 0, offset: 0.7, easing: 'ease-in' }, { opacity: 1, offset: 0.85 }, { opacity: 1 }], o),
     turn('.flight-cover', 3, 0.26, 0.6),
     turn('.leaf-a', 2, 0.4, 0.7),
     turn('.leaf-b', 1, 0.48, 0.77),

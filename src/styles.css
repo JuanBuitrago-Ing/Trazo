@@ -278,6 +278,7 @@ ul, ol { list-style: none; }
 .flight { position: fixed; inset: 0; z-index: 80; overflow: hidden; }
 .flight-dim { position: absolute; inset: 0; background: rgba(12, 18, 48, .55); will-change: opacity; }
 .flight-book { position: absolute; left: 0; top: 0; transform-origin: 0 0; perspective: 1500px; will-change: transform; }
+.flight-in { position: absolute; inset: 0; background: #fff; will-change: opacity; }
 .flight-3d { position: absolute; inset: 0; transform-style: preserve-3d; }
 .flight-page { background: #fff linear-gradient(90deg, rgba(18, 30, 74, .2), transparent 9%); }
 .flight-3d > * { position: absolute; inset: 0; transform-origin: 0 50%; }
@@ -294,7 +295,7 @@ ul, ol { list-style: none; }
 .tray-wrap.quiet { opacity: .55; }
 .tools { display: flex; height: 104px; overflow: hidden; align-items: flex-end; }
 .tool { width: 50px; height: 104px; display: flex; justify-content: center; align-items: flex-end; border-radius: 10px; flex: none; }
-.instrument { width: 42px; height: 92px; display: block; transform: translateY(30px); transition: transform .22s cubic-bezier(.3, 1.5, .5, 1); filter: drop-shadow(0 1px 1.5px rgba(18, 30, 74, .3)); }
+.instrument { width: 42px; height: 92px; display: block; transform: translateY(30px); transition: transform .22s cubic-bezier(.3, 1.5, .5, 1); }
 .tool.on .instrument { transform: translateY(2px); }
 .tool:focus-visible { outline-offset: -4px; }
 .options { display: flex; align-items: center; height: 74px; gap: 8px; padding-left: 14px; margin-left: 10px; border-left: 1.5px solid var(--line); }

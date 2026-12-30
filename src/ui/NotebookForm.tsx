@@ -7,7 +7,7 @@ import { ENDLESS } from '../lib/view'
 import { kindOf } from '../lib/library'
 import { NotebookCover } from './NotebookCover'
 import { PaperPicker } from './PaperPicker'
-import { Sheet } from './shared'
+import { Later, Sheet } from './shared'
 
 export type Draft = Pick<Notebook, 'title' | 'pattern' | 'color' | 'template' | 'paper' | 'size'>
 
@@ -44,12 +44,12 @@ export function NotebookForm({ initial, editing, onClose, onSave }: { initial: D
             <div class="patterns places" role="radiogroup" aria-label="Portadas de lugares de Colombia">
               {Object.entries(PLACES).map(([k, p]) => (
                 <button type="button" role="radio" aria-checked={d.pattern === k} aria-label={`${p.name}, ${p.region}`} title={p.name} key={k} onClick={() => up({ pattern: k })}>
-                  <Cover pattern={k} color={d.color} />
+                  <Cover pattern={k} color={d.color} big="chica" />
                 </button>
               ))}
             </div>
           </div>
-          <div class="field">
+          <Later h={120}><div class="field">
             <span class="field-name">Estampados</span>
             <div class="patterns" role="radiogroup" aria-label="Portadas con estampado">
               {Object.entries(PATTERNS).map(([k, name]) => (
@@ -58,7 +58,7 @@ export function NotebookForm({ initial, editing, onClose, onSave }: { initial: D
                 </button>
               ))}
             </div>
-          </div>
+          </div></Later>
           </>}
           {!editing && (
             <>
@@ -72,7 +72,7 @@ export function NotebookForm({ initial, editing, onClose, onSave }: { initial: D
                   ))}
                 </div>
               </div>
-              <PaperPicker only={d.size === 'infinita' ? ENDLESS : undefined} template={d.template} paper={d.paper} w={size.w} h={size.h} onChange={(template, paper) => up({ template, paper })} />
+              <Later h={420}><PaperPicker only={d.size === 'infinita' ? ENDLESS : undefined} template={d.template} paper={d.paper} w={size.w} h={size.h} onChange={(template, paper) => up({ template, paper })} /></Later>
             </>
           )}
         </div>

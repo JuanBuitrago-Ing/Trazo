@@ -6,10 +6,11 @@ function Thumb({ template, paper, w, h }: { template: Template; paper: PaperColo
   const ref = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     const c = ref.current!
-    const k = 380 / Math.max(w, h)
+    const k = 300 / Math.max(w, h)
     c.width = w * k
     c.height = h * k
-    const ctx = c.getContext('2d')!
+    // Pintadas por el procesador: diez lienzos chiquitos en la tarjeta gráfica congelaban la tablet al abrir la ventana.
+    const ctx = c.getContext('2d', { willReadFrequently: true })!
     // Se muestra una parte de la hoja para que se distinga la trama.
     ctx.scale(k * 1.7, k * 1.7)
     drawPaper(ctx, { w: w / 1.7, h: h / 1.7, template, paper }, 2.4)

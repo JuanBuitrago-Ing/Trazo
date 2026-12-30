@@ -133,7 +133,7 @@ export function LaminaSheet({ onPick, onPhoto, onClose }: { onPick(id: string): 
         </button>
         {LAMINAS.filter((l) => l.fine === fine).map((l) => (
           <button type="button" key={l.id} onClick={() => onPick(l.id)}>
-            <img src={l.art} alt="" loading="lazy" decoding="async" draggable={false} /><b>{l.name}</b>
+            <img src={l.mini} alt="" loading="lazy" decoding="async" draggable={false} /><b>{l.name}</b>
           </button>
         ))}
       </div>

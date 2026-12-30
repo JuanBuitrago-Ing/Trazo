@@ -1,8 +1,9 @@
 // Los dibujos salen de `node scripts/laminas.mjs`, o de una imagen con `scripts/lamina-foto.py`.
 const files = import.meta.glob<string>('./laminas/*.svg', { eager: true, query: '?url', import: 'default' })
+const minis = import.meta.glob<string>('./miniaturas/*.webp', { eager: true, query: '?url', import: 'default' })
 
-/** `w` y `h` son las medidas del dibujo. `fine`: tiene muchos espacios pequeños. */
-export interface Lamina { id: string; name: string; art: string; w: number; h: number; fine: boolean }
+/** `mini`: la misma lámina ya pintada, para escogerla. `w` y `h` son las medidas del dibujo. `fine`: tiene muchos espacios pequeños. */
+export interface Lamina { id: string; name: string; art: string; mini: string; w: number; h: number; fine: boolean }
 
 const FINE = new Set(['guatape', 'embalse', 'cocora-real', 'cartagena', 'monserrate', 'cocora', 'chiva', 'finca', 'frailejones', 'silleta', 'amazonas', 'mandala', 'mola', 'vueltiao', 'mariposa'])
 /** Las que no miden 300 x 420. */
@@ -38,5 +39,5 @@ export const LAMINAS: Lamina[] = ([
   ['mandala', 'Mandala'],
 ] as const).map(([id, name]) => {
   const [w, h] = SIZE[id] ?? [300, 420]
-  return { id, name, w, h, art: files[`./laminas/${id}.svg`], fine: FINE.has(id) }
+  return { id, name, w, h, art: files[`./laminas/${id}.svg`], mini: minis[`./miniaturas/${id}.webp`], fine: FINE.has(id) }
 })

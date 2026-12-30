@@ -63,6 +63,7 @@ npm run build    # versión final en dist/
 | `src/lib/db.ts`, `library.ts` | Guardado y copias |
 | `src/ui/` | Pantallas |
 | `android/`, `scripts/apk.sh` | App de Android: muestra lo mismo que la web, desde el propio APK |
+| `scripts/portadas.mjs` | Deja pintadas las portadas y las miniaturas de las láminas; correrlo al cambiar un SVG de `src/ui/lugares/` o `src/ui/laminas/` |
 | `scripts/novedad.sh`, `public/novedad/` | Versiones nuevas firmadas que la app de Android baja sola, sin instalar otro APK |
 | `scripts/*.mjs` | Dibujan las portadas y las láminas |
 

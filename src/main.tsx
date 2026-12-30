@@ -5,6 +5,7 @@ import { render, type ComponentType } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import type { Notebook } from './types'
 import { destroyNotebook } from './lib/db'
+import { warmUp } from './lib/engine'
 import { android } from './lib/native'
 import { emptyCast } from './lib/reel'
 import { Editor, type Start } from './ui/Editor'
@@ -46,6 +47,8 @@ function App() {
 const start = () => {
   render(<App />, document.getElementById('app')!)
   endIntro()
+  // Mientras el libro de la entrada todavía se mueve.
+  setTimeout(warmUp, 700)
   android?.ready?.()
 }
 

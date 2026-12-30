@@ -8,6 +8,7 @@ import { kindOf } from '../lib/library'
 import { pageArea } from '../lib/view'
 import { Cover, COVER_COLORS, Spine } from './covers'
 import { Icon } from './icons'
+import type { Big } from './lugares'
 
 /** Miniaturas ya hechas, para que el dibujo no parpadee al abrir y cerrar. */
 const made = new Map<string, { at: number; c: HTMLCanvasElement }>()
@@ -29,7 +30,7 @@ async function artOf(n: Notebook) {
 }
 
 /** La tapa de un cuaderno. En Dibujo, la portada es el propio dibujo, pegado sobre la tapa. */
-export function NotebookCover({ n }: { n: Notebook }) {
+export function NotebookCover({ n, big }: { n: Notebook; big?: Big }) {
   const box = useRef<HTMLDivElement>(null)
   const kind = kindOf(n)
   const known = made.get(n.id)?.c
@@ -49,7 +50,7 @@ export function NotebookCover({ n }: { n: Notebook }) {
     void artOf(n).then(show, () => undefined)
     return () => { alive = false }
   }, [n])
-  if (kind === 'notas') return <Cover pattern={n.pattern} color={n.color} title={n.title} />
+  if (kind === 'notas') return <Cover pattern={n.pattern} color={n.color} title={n.title} big={big} />
   const c = COVER_COLORS[n.color] ?? COVER_COLORS.tinta
   return (
     <div class="cover place drawn" style={{ background: c.base }}>
